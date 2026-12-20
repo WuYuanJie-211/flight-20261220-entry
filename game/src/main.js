@@ -1,6 +1,6 @@
 // GALE COAST — entry point: shot states for the dossier, live play, input, test hooks.
 
-import { newRun, stepRun, autopilotInput, runToBeat, settleRun, chainLine, STEP } from './engine.js';
+import { newRun, stepRun, autopilotInput, runToBeat, settleRun, chainLine, livePos, rivalGap, STEP } from './engine.js';
 import { renderBeat, renderPlay, renderMenu, renderDebrief } from './scenes.js';
 
 const canvas = document.getElementById('game');
@@ -129,13 +129,31 @@ window.__gale = {
     else renderPlay(ctx, run, view);
     return window.__gale.state();
   },
-  state: () => ({
-    mode,
-    view,
-    seed,
-    chain: chainLine(run),
-    settle: mode === 'settled' ? settleRun(run) : null,
-  }),
+  state: () => {
+    const p = run.plane;
+    const ring = run.world.rings[run.nextRing];
+    const gaps = {};
+    for (const c of run.couriers) {
+      const g = rivalGap(run, c);
+      if (g !== null) gaps[c.name] = +g.toFixed(2);
+    }
+    return {
+      mode,
+      view,
+      seed,
+      chain: chainLine(run),
+      plane: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: p.roll, speed: p.speed },
+      nextRing: ring ? { x: ring.x, y: ring.y, z: ring.z, index: ring.index } : null,
+      ringsPassed: run.ringsPassed,
+      score: run.ringScore,
+      awardsSum: run.awards.reduce((s, a) => s + a.award, 0),
+      scoreAtRing: run.scoreAtRing,
+      pos: livePos(run),
+      gaps,
+      phase: run.phase,
+      settle: mode === 'settled' ? settleRun(run) : null,
+    };
+  },
 };
 
 if (shot) {

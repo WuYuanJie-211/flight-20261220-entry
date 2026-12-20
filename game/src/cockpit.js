@@ -1,11 +1,10 @@
-// GALE COAST — cockpit: frame posts, lit instrument panel, stick, rain on the canopy.
+// GALE COAST — cockpit: frame posts, compass tape, four dials, rain on the canopy.
 
 import { VIEW_W, VIEW_H } from './project.js';
-import { flightNumbers } from './hud.js';
+import { flightNumbers, drawCounterBlock, drawBanner, fmtInt } from './hud.js';
 import { makeRng } from './data.js';
 
-function gauge(ctx, x, y, r, label, valueText, frac, opts = {}) {
-  // Lit cream face with amber backlight ring.
+function dial(ctx, x, y, r, label, valueText, frac, opts = {}) {
   ctx.fillStyle = 'rgba(255,176,64,0.25)';
   ctx.beginPath(); ctx.arc(x, y, r + 5, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#f2ead2';
@@ -22,33 +21,56 @@ function gauge(ctx, x, y, r, label, valueText, frac, opts = {}) {
     ctx.lineTo(x + Math.cos(a) * r * 0.92, y + Math.sin(a) * r * 0.92);
     ctx.stroke();
   }
-  if (opts.card) {
+  ctx.textAlign = 'center';
+  if (opts.card !== undefined) {
+    // Heading dial: needle points at the heading (0 = up); cardinals live on the tape.
+    const a = (opts.card * Math.PI) / 180 - Math.PI / 2;
+    ctx.strokeStyle = '#c23a28';
+    ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8); ctx.stroke();
     ctx.fillStyle = '#2c2c30';
-    ctx.font = `700 ${Math.round(r * 0.42)}px Arial, sans-serif`;
-    ctx.textAlign = 'center';
-    const hdg = opts.card;
-    for (const [deg, lab] of [[0, 'N'], [90, 'E'], [180, 'S'], [270, 'W']]) {
-      const a = ((deg - hdg) * Math.PI) / 180 - Math.PI / 2;
-      ctx.fillText(lab, x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.6 + r * 0.14);
-    }
+    ctx.font = '700 24px Arial, sans-serif';
+    ctx.fillText('N', x, y - r * 0.72 + 8);
   } else {
     const a = Math.PI * 0.75 + Math.max(0, Math.min(1, frac)) * Math.PI * 1.5;
     ctx.strokeStyle = '#c23a28';
-    ctx.lineWidth = 3.4;
-    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.82, y + Math.sin(a) * r * 0.82); ctx.stroke();
+    ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8); ctx.stroke();
   }
   ctx.fillStyle = '#2c2c30';
-  ctx.beginPath(); ctx.arc(x, y, r * 0.1, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(x, y, r * 0.09, 0, Math.PI * 2); ctx.fill();
+  ctx.font = '700 24px Arial, sans-serif';
+  ctx.fillText(label, x, y - r * 0.34);
+  ctx.font = '800 34px "Arial Narrow", Arial, sans-serif';
+  ctx.fillText(valueText, x, y + r * 0.66);
+}
+
+function compassTape(ctx, hdg) {
+  const x = 470, y = 48, w = 340, h = 48;
+  ctx.fillStyle = 'rgba(11,26,46,0.72)';
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 8); ctx.fill();
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x + 3, y + 3, w - 6, h - 6); ctx.clip();
   ctx.textAlign = 'center';
-  if (opts.card) {
-    ctx.font = `800 ${Math.round(r * 0.32)}px "Arial Narrow", Arial, sans-serif`;
-    ctx.fillText(valueText, x, y + r * 0.42);
-  } else {
-    ctx.font = `700 ${Math.round(r * 0.3)}px Arial, sans-serif`;
-    ctx.fillText(label, x, y + r * 0.52);
-    ctx.font = `800 ${Math.round(r * 0.36)}px "Arial Narrow", Arial, sans-serif`;
-    ctx.fillText(valueText, x, y - r * 0.34);
+  for (let v = Math.floor((hdg - 55) / 5) * 5; v <= hdg + 55; v += 5) {
+    const val = ((v % 360) + 360) % 360;
+    const px = x + w / 2 + (v - hdg) * 3;
+    const major = val % 30 === 0;
+    ctx.strokeStyle = major ? '#f4f7fb' : 'rgba(220,232,245,0.55)';
+    ctx.lineWidth = major ? 2.2 : 1.1;
+    ctx.beginPath(); ctx.moveTo(px, y + h - 5); ctx.lineTo(px, y + h - (major ? 15 : 10)); ctx.stroke();
+    if (major) {
+      const label = val === 0 ? 'N' : val === 90 ? 'E' : val === 180 ? 'S' : val === 270 ? 'W' : String(val / 10);
+      ctx.fillStyle = '#f4f7fb';
+      ctx.font = '700 26px Arial, sans-serif';
+      ctx.fillText(label, px, y + 26);
+    }
   }
+  ctx.restore();
+  ctx.fillStyle = '#ffb040';
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2 - 7, y + h + 2); ctx.lineTo(x + w / 2 + 7, y + h + 2); ctx.lineTo(x + w / 2, y + h - 7);
+  ctx.closePath(); ctx.fill();
 }
 
 export function drawCockpit(ctx, run, t) {
@@ -69,63 +91,59 @@ export function drawCockpit(ctx, run, t) {
     ctx.lineTo(rx - len * 0.22, ry + len);
     ctx.stroke();
   }
-  // Droplets.
   ctx.fillStyle = 'rgba(220,238,252,0.4)';
   for (let i = 0; i < 60; i++) {
     const rx = 140 + rng() * (VIEW_W - 280), ry = 40 + rng() * 560;
     ctx.beginPath(); ctx.arc(rx, ry, 1 + rng() * 2.2, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Frame: side posts, top bar, glareshield.
+  // Frame: brow bar and two slanted posts.
   const frame = '#14181f';
   ctx.fillStyle = frame;
   ctx.beginPath();
-  ctx.moveTo(0, 0); ctx.lineTo(150, 0); ctx.lineTo(96, VIEW_H); ctx.lineTo(0, VIEW_H);
+  ctx.moveTo(0, 800); ctx.lineTo(130, 800); ctx.lineTo(250, 0); ctx.lineTo(210, 0);
   ctx.closePath(); ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(VIEW_W, 0); ctx.lineTo(VIEW_W - 150, 0); ctx.lineTo(VIEW_W - 96, VIEW_H); ctx.lineTo(VIEW_W, VIEW_H);
+  ctx.moveTo(1280, 800); ctx.lineTo(1150, 800); ctx.lineTo(1030, 0); ctx.lineTo(1070, 0);
   ctx.closePath(); ctx.fill();
   ctx.fillRect(0, 0, VIEW_W, 44);
-  ctx.fillStyle = 'rgba(255,176,64,0.9)';
-  ctx.font = '700 19px Arial, sans-serif';
+  ctx.fillStyle = 'rgba(255,176,64,0.95)';
+  ctx.font = '700 26px Arial, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(run.weather.storm ? `GALE WALL — GUST ${run.weather.gustKt} KT` : 'GALE COAST', VIEW_W / 2, 29);
+  ctx.fillText(run.weather.storm ? `GALE WALL — GUST ${run.weather.gustKt} KT` : 'GALE COAST', VIEW_W / 2, 31);
+
+  compassTape(ctx, nums.hdg);
+  drawCounterBlock(ctx, run, 258, 70);
+  drawBanner(ctx, run, { x: 420, y: 176, w: 440, h: 95, f1: 44, f2: 28 });
 
   // Instrument panel.
-  const panelY = VIEW_H - 318;
   ctx.fillStyle = '#1b212c';
   ctx.beginPath();
-  ctx.moveTo(96, VIEW_H); ctx.lineTo(150, panelY); ctx.lineTo(VIEW_W - 150, panelY); ctx.lineTo(VIEW_W - 96, VIEW_H);
+  ctx.moveTo(120, VIEW_H); ctx.lineTo(190, 500); ctx.lineTo(VIEW_W - 190, 500); ctx.lineTo(VIEW_W - 120, VIEW_H);
   ctx.closePath(); ctx.fill();
   ctx.fillStyle = '#232b38';
-  ctx.fillRect(150, panelY, VIEW_W - 300, 26);
+  ctx.fillRect(190, 500, VIEW_W - 380, 22);
 
-  const gy = panelY + 108;
-  const r = 56;
-  gauge(ctx, 268, gy, r, 'KT', String(nums.spdKt), nums.spdKt / 220);
-  gauge(ctx, 412, gy, r, 'ALT FT', String(nums.altFt), (nums.altFt % 1000) / 1000);
-  gauge(ctx, 556, gy, r, 'HDG', String(nums.hdg).padStart(3, '0'), 0, { card: nums.hdg });
-  gauge(ctx, 724, gy, r, 'FUEL', `${Math.round(run.fuel)}%`, run.fuel / 100);
-  gauge(ctx, 868, gy, r, 'CLIMB', String(nums.climbFpm), 0.5 + nums.climbFpm / 4000);
-  gauge(ctx, 1012, gy, r, 'BANK', `${Math.round(p.roll * 57)}°`, 0.5 + p.roll / 1.8);
+  const gy = 600, r = 80;
+  dial(ctx, 300, gy, r, 'SPD KT', String(nums.spdKt), nums.spdKt / 220);
+  dial(ctx, 510, gy, r, 'ALT FT', fmtInt(nums.altFt), (nums.altFt % 1000) / 1000);
+  dial(ctx, 720, gy, r, 'HDG', String(nums.hdg).padStart(3, '0'), 0, { card: nums.hdg });
+  dial(ctx, 930, gy, r, 'FUEL %', String(Math.round(run.fuel)), run.fuel / 100);
 
-  // Big digital readouts under the gauges (≥60px numerals live here too).
+  // Throttle quadrant.
+  ctx.fillStyle = '#232b38';
+  ctx.beginPath(); ctx.roundRect(170, 692, 108, 76, 10); ctx.fill();
+  ctx.fillStyle = 'rgba(190,215,240,0.95)';
+  ctx.font = '700 22px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('THROTTLE', 182, 720);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';
+  ctx.fillRect(182, 734, 84, 12);
   ctx.fillStyle = '#ffb040';
-  ctx.font = '800 64px "Arial Narrow", Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(`${nums.altFt}`, 412, panelY + 238);
-  ctx.fillText(`${nums.spdKt}`, 268, panelY + 238);
-  ctx.fillText(String(nums.hdg).padStart(3, '0'), 556, panelY + 238);
-  ctx.fillText(`${nums.score}`, 1012, panelY + 238);
-  ctx.fillStyle = 'rgba(190,215,240,0.9)';
-  ctx.font = '700 16px Arial, sans-serif';
-  ctx.fillText('ALT', 412, panelY + 264);
-  ctx.fillText('SPD', 268, panelY + 264);
-  ctx.fillText('HDG', 556, panelY + 264);
-  ctx.fillText('SCORE', 1012, panelY + 264);
+  ctx.fillRect(182, 734, 84 * p.throttle, 12);
 
-  // Control stick with grip, tilted by roll/pitch.
-  const sx = VIEW_W / 2 + p.roll * 60, sy = VIEW_H - 60;
+  // Control stick with grip, tilted by roll.
+  const sx = VIEW_W / 2 + p.roll * 60, sy = VIEW_H - 56;
   ctx.strokeStyle = '#0e1116';
   ctx.lineWidth = 15;
   ctx.beginPath(); ctx.moveTo(VIEW_W / 2, VIEW_H + 10); ctx.lineTo(sx, sy); ctx.stroke();
@@ -133,14 +151,4 @@ export function drawCockpit(ctx, run, t) {
   ctx.beginPath(); ctx.roundRect(sx - 17, sy - 52, 34, 56, 12); ctx.fill();
   ctx.fillStyle = '#c23a28';
   ctx.beginPath(); ctx.arc(sx, sy - 44, 7, 0, Math.PI * 2); ctx.fill();
-
-  // Throttle quadrant, clear of the SPD digital readout.
-  ctx.fillStyle = '#232b38';
-  ctx.beginPath(); ctx.roundRect(118, VIEW_H - 104, 108, 72, 10); ctx.fill();
-  ctx.fillStyle = '#ffb040';
-  ctx.fillRect(130, VIEW_H - 48, 84 * p.throttle, 11);
-  ctx.fillStyle = 'rgba(190,215,240,0.9)';
-  ctx.font = '700 14px Arial, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('THROTTLE', 130, VIEW_H - 76);
 }

@@ -14,7 +14,7 @@ export function drawRing(ctx, cam, ring, pal, isNext, t) {
   if (!c || c.depth > 2600) return;
   const rPx = ring.r * c.scale;
   if (rPx < 3) return;
-  const col = RING_COLORS[ring.state] || RING_COLORS.open;
+  const col = ring.state === 'open' ? (pal.ringGlow || RING_COLORS.open) : (RING_COLORS[ring.state] || RING_COLORS.open);
   const hazed = mixColor(col, pal.haze, hazeMix(c.depth) * 0.5);
   const tube = Math.max(2.2, rPx * 0.075);
 
@@ -52,21 +52,7 @@ export function drawRing(ctx, cam, ring, pal, isNext, t) {
     }
   }
 
-  // Number pennant on a pole beside the ring, never over the aperture.
-  if (rPx > 26) {
-    const px = c.x + rPx * 1.18, py = c.y - rPx * 0.55;
-    ctx.strokeStyle = 'rgba(30,34,44,0.85)';
-    ctx.lineWidth = Math.max(1.6, tube * 0.3);
-    ctx.beginPath(); ctx.moveTo(px, py + rPx * 0.7); ctx.lineTo(px, py - rPx * 0.28); ctx.stroke();
-    ctx.fillStyle = css(mixColor(hazed, [255, 255, 255], 0.15));
-    ctx.beginPath();
-    ctx.moveTo(px, py - rPx * 0.28); ctx.lineTo(px + rPx * 0.52, py - rPx * 0.16); ctx.lineTo(px, py - rPx * 0.04);
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = 'rgba(24,20,16,0.92)';
-    ctx.font = `700 ${Math.max(11, rPx * 0.2)}px Arial, sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.fillText(String(ring.index + 1), px + rPx * 0.07, py - rPx * 0.1);
-  }
+  // Ring numbers live on the HUD chips (legible at review size), not on pennants.
 }
 
 export function drawRings(ctx, cam, run, pal, t) {

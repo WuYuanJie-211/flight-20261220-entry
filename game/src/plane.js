@@ -20,7 +20,16 @@ function buildFaces(livery) {
   seg(2.2, -0.6, 0.92, 1.0, 0.9, 0.98, livery.top, livery.side);
   seg(-0.6, -3.4, 1.0, 0.5, 0.98, 0.52, livery.top, livery.side);
   seg(-3.4, -5.2, 0.5, 0.12, 0.52, 0.14, livery.top, livery.side);
-  // Canopy glass: a raised bubble so the cockpit reads from behind.
+  // Cheatline: a cream band along each fuselage side so the livery reads at distance.
+  const cheat = livery.cheat || livery.side;
+  const stripe = (sign) => {
+    quad([0.94 * sign, 0.28, 2.2], [0.94 * sign, -0.08, 2.2], [1.02 * sign, -0.08, -0.6], [1.02 * sign, 0.28, -0.6], cheat);
+    quad([1.02 * sign, 0.28, -0.6], [1.02 * sign, -0.08, -0.6], [0.52 * sign, -0.02, -3.4], [0.52 * sign, 0.18, -3.4], cheat);
+  };
+  stripe(1); stripe(-1);
+  // Canopy glass: a raised bubble so the cockpit reads from behind, on a dark frame.
+  const frame = livery.frame || livery.side;
+  quad([-0.66, 1.1, 2.08], [0.66, 1.1, 2.08], [0.58, 0.86, 0.22], [-0.58, 0.86, 0.22], frame);
   quad([-0.58, 1.18, 2.0], [0.58, 1.18, 2.0], [0.5, 0.92, 0.3], [-0.5, 0.92, 0.3], livery.glass);
   quad([0.58, 1.18, 2.0], [0.66, 0.5, 1.2], [0.54, 0.36, 0.3], [0.5, 0.92, 0.3], livery.glass);
   quad([-0.58, 1.18, 2.0], [-0.5, 0.92, 0.3], [-0.54, 0.36, 0.3], [-0.66, 0.5, 1.2], livery.glass);
@@ -33,7 +42,7 @@ function buildFaces(livery) {
     quad([root[0], root[1] - 0.16, root[2]], [rootB[0], rootB[1] - 0.16, rootB[2]],
       [tipB[0], tipB[1] - 0.16, tipB[2]], [tip[0], tip[1] - 0.16, tip[2]], livery.under);
     quad([4.4 * sign, 1.3, 0.85], tip, tipB, [4.4 * sign, 1.3, -0.95], livery.accent);
-    quad(root, [root[0], root[1] - 0.16, root[2]], [tip[0], tip[1] - 0.16, tip[2]], tip, livery.accent);
+    quad(root, [root[0], root[1] - 0.16, root[2]], [tip[0], tip[1] - 0.16, tip[2]], tip, livery.cheat || livery.accent);
   };
   wing(1); wing(-1);
   // Tailplane and fin.
@@ -47,9 +56,27 @@ function buildFaces(livery) {
 }
 
 export const LIVERIES = {
+  // Player: deep navy fuselage, cream cheatline and leading edges, orange tips and tail.
   player: {
-    top: [248, 242, 228], side: [226, 214, 190], wing: [244, 236, 218],
-    under: [120, 104, 88], accent: [206, 64, 48], glass: [150, 210, 235],
+    top: [20, 57, 107], side: [20, 57, 107], wing: [20, 57, 107],
+    under: [12, 36, 68], accent: [255, 122, 26], glass: [154, 216, 255],
+    cheat: [244, 228, 193], spinner: [244, 228, 193], frame: [12, 36, 68],
+  },
+  // Named rivals carry signature colours so the tags have a plane to point at.
+  'JUN PARK': {
+    top: [210, 59, 59], side: [210, 59, 59], wing: [210, 59, 59],
+    under: [120, 30, 30], accent: [244, 228, 193], glass: [154, 216, 255],
+    cheat: [244, 228, 193], spinner: [244, 228, 193], frame: [90, 22, 22],
+  },
+  'PETRA LIND': {
+    top: [25, 184, 166], side: [25, 184, 166], wing: [25, 184, 166],
+    under: [12, 100, 90], accent: [244, 228, 193], glass: [154, 216, 255],
+    cheat: [244, 228, 193], spinner: [244, 228, 193], frame: [10, 74, 66],
+  },
+  'MIRA SOL': {
+    top: [192, 76, 224], side: [192, 76, 224], wing: [192, 76, 224],
+    under: [110, 40, 132], accent: [244, 228, 193], glass: [154, 216, 255],
+    cheat: [244, 228, 193], spinner: [244, 228, 193], frame: [84, 30, 100],
   },
   rivalA: {
     top: [210, 228, 244], side: [168, 192, 220], wing: [196, 218, 238],
@@ -60,6 +87,10 @@ export const LIVERIES = {
     under: [122, 102, 70], accent: [52, 140, 96], glass: [150, 210, 235],
   },
 };
+
+export function liveryFor(name) {
+  return LIVERIES[name] || LIVERIES.rivalA;
+}
 
 const faceCache = new Map();
 function facesFor(livery) {
@@ -106,7 +137,7 @@ export function drawPlane(ctx, cam, pal, body, livery, opts = {}) {
     const proj = f.pts.map((p) => projectPoint(cam, p[0], p[1], p[2]));
     if (proj.some((p) => !p)) continue;
     const light = Math.max(0, f.n[0] * sun.x + f.n[1] * sun.y + f.n[2] * sun.z);
-    let col = shadeColor(f.col, 0.25 + light * 0.95);
+    let col = shadeColor(f.col, (0.25 + light * 0.95) * (opts.lightBoost || 1));
     col = mixColor(col, pal.haze, hazeMix(f.depth) * 0.55);
     ctx.fillStyle = css(col);
     ctx.beginPath();
@@ -124,7 +155,7 @@ export function drawPlane(ctx, cam, pal, body, livery, opts = {}) {
   nose = projectPoint(cam, body.x + noseLocal[0], body.y + noseLocal[1], body.z + noseLocal[2]);
   if (nose) {
     const r = 1.55 * scale * nose.scale;
-    ctx.fillStyle = 'rgba(220,228,236,0.16)';
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
     ctx.beginPath(); ctx.ellipse(nose.x, nose.y, r * 0.32, r, body.roll * 0.4, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = 'rgba(40,40,46,0.75)';
     ctx.lineWidth = Math.max(1.4, r * 0.06);
@@ -135,7 +166,7 @@ export function drawPlane(ctx, cam, pal, body, livery, opts = {}) {
       ctx.lineTo(nose.x + Math.cos(a + off) * r * 0.3, nose.y + Math.sin(a + off) * r);
       ctx.stroke();
     }
-    ctx.fillStyle = css(shadeColor(livery.accent, 0.8));
+    ctx.fillStyle = css(shadeColor(livery.spinner || livery.accent, 0.8));
     ctx.beginPath(); ctx.arc(nose.x, nose.y, Math.max(2, r * 0.12), 0, Math.PI * 2); ctx.fill();
   }
   return nose;

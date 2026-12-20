@@ -99,8 +99,8 @@ function drawRunway(ctx, cam, pal, x, z0, z1, halfWidth, lit) {
         const p = projectPoint(cam, x + sx, 8.4, z);
         if (!p) continue;
         ctx.fillStyle = 'rgba(255,214,120,0.95)';
-        ctx.shadowColor = 'rgba(255,200,90,0.9)'; ctx.shadowBlur = 8;
-        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(1.4, p.scale * 0.4), 0, Math.PI * 2); ctx.fill();
+        ctx.shadowColor = 'rgba(255,200,90,0.9)'; ctx.shadowBlur = 14;
+        ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(2.2, Math.min(14, p.scale * 0.6)), 0, Math.PI * 2); ctx.fill();
         ctx.shadowBlur = 0;
       }
     }
@@ -110,7 +110,7 @@ function drawRunway(ctx, cam, pal, x, z0, z1, halfWidth, lit) {
 export function drawRunways(ctx, cam, pal) {
   const lit = pal.night > 0.15;
   drawRunway(ctx, cam, pal, COURSE.startRunway.x, COURSE.startRunway.z0, COURSE.startRunway.z1, COURSE.startRunway.halfWidth, lit);
-  drawRunway(ctx, cam, pal, courseCenterX(14560), COURSE.endRunway.z0, COURSE.endRunway.z1, COURSE.endRunway.halfWidth, lit);
+  drawRunway(ctx, cam, pal, courseCenterX(11460), COURSE.endRunway.z0, COURSE.endRunway.z1, COURSE.endRunway.halfWidth, lit);
 }
 
 // ---- landmarks ---------------------------------------------------------------
@@ -243,9 +243,15 @@ function drawLandmark(ctx, cam, lm, pal, t) {
       break;
     }
     case 'pier': {
-      ctx.fillStyle = css(tint([120, 96, 70]));
+      // Harbour pier: lit deck top, dark posts, bright waterline so it reads against the sea.
+      ctx.fillStyle = css(tint([38, 48, 66]));
       ctx.fillRect(p.x - 11 * s, p.y - 1.6 * s, 22 * s, 1.6 * s);
+      ctx.fillStyle = css(tint([62, 74, 97]));
+      ctx.fillRect(p.x - 11 * s, p.y - 2.4 * s, 22 * s, 0.9 * s);
+      ctx.fillStyle = css(tint([26, 34, 48]));
       for (let i = -2; i <= 2; i++) ctx.fillRect(p.x + i * 5 * s, p.y - 1.6 * s, 1.2 * s, 3 * s);
+      ctx.fillStyle = css(tint([127, 209, 255]));
+      ctx.fillRect(p.x - 11 * s, p.y + 1.2 * s, 22 * s, Math.max(0.5, 0.35 * s));
       break;
     }
     case 'beacon': {

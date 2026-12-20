@@ -18,7 +18,7 @@ export function chaseCamera(cam, plane, dist = 17.5, height = 5, rollShare = 0.5
   cam.y = plane.y + back.y * dist + height;
   cam.z = plane.z + back.z * dist;
   cam.yaw = plane.yaw;
-  cam.pitch = plane.pitch * 0.82 - 0.045;
+  cam.pitch = plane.pitch * 0.82 - 0.09;
   cam.roll = plane.roll * rollShare;
   return cam;
 }

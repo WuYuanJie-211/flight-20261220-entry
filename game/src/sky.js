@@ -9,9 +9,9 @@ export const PALETTES = {
     sun: [255, 196, 110], sunAz: 0.15, sunEl: 0.16,
     ridgeFar: [104, 92, 122], ridgeNear: [66, 70, 96],
     cloud: [236, 176, 150], cloudShade: [120, 92, 116],
-    sea: [38, 84, 112], seaHi: [250, 180, 110],
-    sand: [226, 190, 138], grass: [104, 156, 92], rock: [138, 118, 100], scrub: [74, 116, 72],
-    haze: [240, 170, 120], night: 0.25, stars: 0,
+    sea: [29, 78, 110], seaHi: [250, 180, 110],
+    sand: [226, 190, 138], grass: [110, 127, 74], rock: [138, 118, 100], scrub: [74, 116, 72],
+    haze: [240, 170, 120], night: 0.25, stars: 0, ringGlow: [255, 176, 64],
   },
   day: {
     skyTop: [52, 116, 196], skyMid: [118, 178, 226], horizon: [196, 228, 240],
@@ -20,16 +20,16 @@ export const PALETTES = {
     cloud: [252, 254, 255], cloudShade: [188, 204, 220],
     sea: [30, 110, 160], seaHi: [220, 240, 255],
     sand: [226, 198, 146], grass: [96, 156, 92], rock: [128, 116, 102], scrub: [72, 118, 74],
-    haze: [200, 226, 240], night: 0, stars: 0,
+    haze: [200, 226, 240], night: 0, stars: 0, ringGlow: [255, 176, 64],
   },
   storm: {
-    skyTop: [30, 38, 54], skyMid: [62, 76, 96], horizon: [128, 140, 152],
+    skyTop: [44, 55, 78], skyMid: [90, 110, 138], horizon: [150, 165, 180],
     sun: [200, 210, 220], sunAz: 0.5, sunEl: 0.3,
     ridgeFar: [70, 84, 104], ridgeNear: [44, 56, 72],
-    cloud: [96, 108, 128], cloudShade: [40, 48, 64],
-    sea: [26, 54, 74], seaHi: [190, 210, 230],
+    cloud: [143, 163, 196], cloudShade: [70, 83, 110],
+    sea: [26, 58, 85], seaHi: [190, 210, 230],
     sand: [150, 132, 104], grass: [56, 84, 62], rock: [78, 72, 66], scrub: [44, 68, 50],
-    haze: [130, 144, 158], night: 0.45, stars: 0,
+    haze: [130, 144, 158], night: 0.45, stars: 0, ringGlow: [255, 213, 74],
   },
   night: {
     skyTop: [6, 10, 28], skyMid: [16, 28, 56], horizon: [44, 62, 92],
@@ -38,7 +38,7 @@ export const PALETTES = {
     cloud: [40, 54, 80], cloudShade: [18, 26, 44],
     sea: [12, 32, 58], seaHi: [190, 210, 240],
     sand: [112, 100, 80], grass: [40, 70, 52], rock: [62, 58, 54], scrub: [30, 54, 40],
-    haze: [46, 64, 96], night: 1, stars: 1,
+    haze: [46, 64, 96], night: 1, stars: 1, ringGlow: [255, 176, 64],
   },
 };
 
@@ -62,7 +62,10 @@ function ridgeLine(seed, baseY, amp, parallax, camYaw) {
 }
 
 export function drawSky(ctx, cam, pal, t, opts = {}) {
-  const horizonY = VIEW_H * 0.52 - cam.pitch * 420;
+  // Geometric horizon: project a point at sea level 6800 m ahead through the
+  // same pitch rotation the terrain uses, so sky and sea always meet.
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const horizonY = VIEW_H / 2 - ((-cam.y * cp - 6800 * sp) / (-cam.y * sp + 6800 * cp)) * 693;
   const grad = ctx.createLinearGradient(0, 0, 0, horizonY + 60);
   grad.addColorStop(0, css(pal.skyTop));
   grad.addColorStop(0.55, css(pal.skyMid));
@@ -136,8 +139,8 @@ export function drawSky(ctx, cam, pal, t, opts = {}) {
     ctx.fillStyle = `rgba(210,225,255,${0.10 + flash * 0.10})`;
     ctx.fillRect(0, 0, VIEW_W, horizonY + 40);
     const bx = VIEW_W * 0.68 - cam.yaw * 200;
-    ctx.strokeStyle = 'rgba(240,248,255,0.95)';
-    ctx.lineWidth = 3.4;
+    ctx.strokeStyle = 'rgba(255,255,255,0.98)';
+    ctx.lineWidth = 3;
     ctx.shadowColor = 'rgba(190,215,255,0.9)';
     ctx.shadowBlur = 18;
     ctx.beginPath();
