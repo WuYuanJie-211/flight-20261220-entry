@@ -1,0 +1,149 @@
+// GALE COAST — entry point: shot states for the dossier, live play, input, test hooks.
+
+import { newRun, stepRun, autopilotInput, runToBeat, settleRun, chainLine, STEP } from './engine.js';
+import { renderBeat, renderPlay, renderMenu, renderDebrief } from './scenes.js';
+
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const statusEl = document.getElementById('status');
+
+const params = new URLSearchParams(location.search);
+const seedParam = Number(params.get('seed') || 42);
+let seed = Number.isFinite(seedParam) ? seedParam : 42;
+const shot = params.get('shot');
+
+const keys = new Set();
+let mouse = { x: 640, y: 400, active: false };
+let view = 'chase';
+let paused = false;
+let mode = 'menu'; // menu | flying | settled
+let run = null;
+let autopilot = false;
+let accumulator = 0;
+let lastStamp = 0;
+
+function announce(text) {
+  if (statusEl) statusEl.textContent = text;
+}
+
+function startRun() {
+  run = newRun(seed);
+  mode = 'flying';
+  view = 'chase';
+  paused = false;
+  accumulator = 0;
+  announce('Shift started. Thread the rings up the coast.');
+}
+
+function currentInput() {
+  if (autopilot) return autopilotInput(run);
+  let pitch = 0, roll = 0, throttle = 0;
+  if (keys.has('arrowup') || keys.has('w')) pitch += 1;
+  if (keys.has('arrowdown') || keys.has('s')) pitch -= 1;
+  if (keys.has('arrowleft') || keys.has('a')) roll -= 1;
+  if (keys.has('arrowright') || keys.has('d')) roll += 1;
+  if (keys.has('shift')) throttle += 1;
+  if (keys.has('control')) throttle -= 1;
+  if (pitch === 0 && roll === 0 && mouse.active) {
+    roll = Math.max(-1, Math.min(1, (mouse.x - 640) / 320));
+    pitch = Math.max(-1, Math.min(1, (400 - mouse.y) / 280));
+  }
+  return { pitch, roll, throttle };
+}
+
+function frame(stamp) {
+  requestAnimationFrame(frame);
+  if (shot) return; // shot states render once below and stay frozen
+  const dtReal = Math.min(0.1, (stamp - lastStamp) / 1000 || 0);
+  lastStamp = stamp;
+  if (mode === 'menu') {
+    renderMenu(ctx, run);
+    return;
+  }
+  if (mode === 'flying') {
+    if (!paused) accumulator += dtReal;
+    while (accumulator >= STEP) {
+      stepRun(run, currentInput());
+      accumulator -= STEP;
+      if (run.phase !== 'flying') {
+        mode = 'settled';
+        const s = settleRun(run);
+        announce(`Shift settled. Score ${s.total}, grade ${s.grade}.`);
+        break;
+      }
+    }
+    renderPlay(ctx, run, view);
+  } else {
+    renderDebrief(ctx, run);
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
+  keys.add(k);
+  if (mode === 'menu' && (k === 'enter' || k === ' ')) startRun();
+  else if (mode === 'flying' && k === 'c') {
+    view = view === 'cockpit' ? 'chase' : 'cockpit';
+    announce(view === 'cockpit' ? 'Cockpit view.' : 'Chase view.');
+  } else if (mode === 'flying' && k === 'p') {
+    paused = !paused;
+    announce(paused ? 'Paused.' : 'Resumed.');
+  } else if (mode === 'settled' && k === 'r') startRun();
+  else if (mode === 'settled' && k === 'n') {
+    seed = (seed * 31 + 7) % 100000;
+    startRun();
+  }
+});
+window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+canvas.addEventListener('pointermove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  mouse = {
+    x: ((e.clientX - rect.left) / rect.width) * 1280,
+    y: ((e.clientY - rect.top) / rect.height) * 800,
+    active: true,
+  };
+});
+canvas.addEventListener('pointerdown', () => {
+  if (mode === 'menu') startRun();
+});
+canvas.addEventListener('wheel', (e) => {
+  if (mode === 'flying' && run) {
+    run.plane.throttle = Math.max(0, Math.min(1, run.plane.throttle - Math.sign(e.deltaY) * 0.06));
+  }
+}, { passive: true });
+
+// Test hooks: the playtest drives the real engine through these, never a mock.
+window.__gale = {
+  start: () => startRun(),
+  setAutopilot: (v) => { autopilot = !!v; },
+  toggleCockpit: () => { view = view === 'cockpit' ? 'chase' : 'cockpit'; },
+  fastForward: (seconds) => {
+    if (mode === 'menu') startRun();
+    const steps = Math.round(seconds / STEP);
+    for (let i = 0; i < steps && run.phase === 'flying'; i++) {
+      stepRun(run, autopilot ? autopilotInput(run) : currentInput());
+    }
+    if (run.phase !== 'flying') mode = 'settled';
+    if (mode === 'settled') renderDebrief(ctx, run);
+    else renderPlay(ctx, run, view);
+    return window.__gale.state();
+  },
+  state: () => ({
+    mode,
+    view,
+    seed,
+    chain: chainLine(run),
+    settle: mode === 'settled' ? settleRun(run) : null,
+  }),
+};
+
+if (shot) {
+  run = runToBeat(seed, shot);
+  renderBeat(ctx, run, shot);
+  window.__galeReady = true;
+  announce(`Shot state ${shot}.`);
+} else {
+  run = runToBeat(seed, 'cover');
+  requestAnimationFrame(frame);
+}
