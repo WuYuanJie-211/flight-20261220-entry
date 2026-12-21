@@ -1,10 +1,10 @@
-// GALE COAST hand-in (Node 22, standard library only).
+// GALE COAST: CROSSWIND MAIL hand-in (Node 22, standard library only).
 // Copies this repository's game/ and screenshots/ into the output directory and
 // writes dossier.json there with the vendored make.fun library, under the
 // competition's caps. Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts
 
-import { chmodSync, cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDossier, DossierError } from './vendor/makefun-game.ts';
@@ -33,6 +33,12 @@ try {
   chmodSync(join(out, 'dossier.json'), 0o644);
   const margin = 1572864 - dossier.length;
   console.log(`main.ts: dossier.json written (${dossier.length} bytes, margin ${margin} under the 1572864 cap)`);
+  // Report each screenshot's bytes against the 262144 cap so an oversized
+  // shot is visible in the hand-in log, not just in the gate detail.
+  for (const name of readdirSync(join(out, 'screenshots')).sort()) {
+    const bytes = statSync(join(out, 'screenshots', name)).size;
+    console.log(`main.ts: screenshots/${name} ${bytes} bytes (cap 262144)`);
+  }
 } catch (err) {
   if (err instanceof DossierError) {
     console.error(`main.ts: no dossier.json written: ${err.message}`);

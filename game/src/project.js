@@ -23,6 +23,19 @@ export function chaseCamera(cam, plane, dist = 17.5, height = 5, rollShare = 0.5
   return cam;
 }
 
+// Chase view aligned to the ground track instead of the heading: the camera
+// sits on the track line behind the plane and looks along it, while the
+// plane is drawn at its heading, so a crosswind crab reads in the frame.
+export function chaseCameraTrack(cam, plane, trackYaw, dist = 17.5, height = 5, rollShare = 0.55) {
+  cam.x = plane.x - Math.sin(trackYaw) * Math.cos(plane.pitch) * dist;
+  cam.y = plane.y - Math.sin(plane.pitch) * dist + height;
+  cam.z = plane.z - Math.cos(trackYaw) * Math.cos(plane.pitch) * dist;
+  cam.yaw = trackYaw;
+  cam.pitch = plane.pitch * 0.82 - 0.09;
+  cam.roll = plane.roll * rollShare;
+  return cam;
+}
+
 export function cockpitCamera(cam, plane) {
   cam.x = plane.x + Math.sin(plane.yaw) * 2.2;
   cam.y = plane.y + 1.6;
@@ -48,6 +61,32 @@ export function projectPoint(cam, wx, wy, wz) {
   const x3 = x1 * cr - y2 * sr;
   const y3 = x1 * sr + y2 * cr;
   if (z2 < 1.2) return null;
+  const f = (VIEW_H / 2) / Math.tan(cam.fov / 2);
+  return {
+    x: VIEW_W / 2 + (x3 / z2) * f,
+    y: VIEW_H / 2 - (y3 / z2) * f,
+    depth: z2,
+    scale: f / z2,
+  };
+}
+
+// Terrain-mesh variant: points just under or beside the camera clamp to a
+// minimum depth instead of vanishing, so the mesh still covers the frame
+// edges on low cameras. Only points well behind the camera return null.
+export function projectPointNear(cam, wx, wy, wz) {
+  const dx = wx - cam.x, dy = wy - cam.y, dz = wz - cam.z;
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const x1 = dx * cy - dz * sy;
+  const z1 = dx * sy + dz * cy;
+  if (z1 < -80) return null;
+  const zc = Math.max(z1, 1.2);
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const y2 = dy * cp - zc * sp;
+  const z2 = dy * sp + zc * cp;
+  if (z2 < 0.6) return null;
+  const cr = Math.cos(-cam.roll), sr = Math.sin(-cam.roll);
+  const x3 = x1 * cr - y2 * sr;
+  const y3 = x1 * sr + y2 * cr;
   const f = (VIEW_H / 2) / Math.tan(cam.fov / 2);
   return {
     x: VIEW_W / 2 + (x3 / z2) * f,

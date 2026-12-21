@@ -1,4 +1,4 @@
-// GALE COAST — entry point: shot states for the dossier, live play, input, test hooks.
+// GALE COAST: CROSSWIND MAIL — entry point: shot states for the dossier, live play, input, test hooks.
 
 import { newRun, stepRun, autopilotInput, runToBeat, settleRun, chainLine, livePos, rivalGap, STEP } from './engine.js';
 import { renderBeat, renderPlay, renderMenu, renderDebrief } from './scenes.js';
@@ -19,6 +19,7 @@ let paused = false;
 let mode = 'menu'; // menu | flying | settled
 let run = null;
 let autopilot = false;
+let flapMode = null; // null = auto schedule; F cycles 0 / 10 / 20 / auto
 let accumulator = 0;
 let lastStamp = 0;
 
@@ -32,7 +33,7 @@ function startRun() {
   view = 'chase';
   paused = false;
   accumulator = 0;
-  announce('Shift started. Thread the rings up the coast.');
+  announce('Mail shift started. Crab the crosswind, thread 64 rings, drop the mail.');
 }
 
 function currentInput() {
@@ -48,7 +49,7 @@ function currentInput() {
     roll = Math.max(-1, Math.min(1, (mouse.x - 640) / 320));
     pitch = Math.max(-1, Math.min(1, (400 - mouse.y) / 280));
   }
-  return { pitch, roll, throttle };
+  return { pitch, roll, throttle, flapOverride: flapMode };
 }
 
 function frame(stamp) {
@@ -118,6 +119,7 @@ window.__gale = {
   start: () => startRun(),
   setAutopilot: (v) => { autopilot = !!v; },
   toggleCockpit: () => { view = view === 'cockpit' ? 'chase' : 'cockpit'; },
+  setFlaps: (v) => { flapMode = v; },
   fastForward: (seconds) => {
     if (mode === 'menu') startRun();
     const steps = Math.round(seconds / STEP);
@@ -146,6 +148,10 @@ window.__gale = {
       nextRing: ring ? { x: ring.x, y: ring.y, z: ring.z, index: ring.index } : null,
       ringsPassed: run.ringsPassed,
       score: run.ringScore,
+      fuel: run.fuel,
+      mailLb: Math.round(run.mailKg * 2.2046),
+      flapsDeg: Math.round(run.flapsDeg),
+      xwindKt: run.xwindKt,
       awardsSum: run.awards.reduce((s, a) => s + a.award, 0),
       scoreAtRing: run.scoreAtRing,
       pos: livePos(run),
@@ -157,6 +163,8 @@ window.__gale = {
 };
 
 if (shot) {
+  const hint = document.getElementById('hint');
+  if (hint) hint.style.display = 'none'; // dossier frames stay pure canvas
   run = runToBeat(seed, shot);
   renderBeat(ctx, run, shot);
   window.__galeReady = true;

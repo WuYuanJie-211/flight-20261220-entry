@@ -1,18 +1,1 @@
-[
-  {
-    "name": "1-cover.jpg",
-    "query": "?shot=cover&seed=42"
-  },
-  {
-    "name": "2-storm.jpg",
-    "query": "?shot=storm&seed=42"
-  },
-  {
-    "name": "3-skirmish.jpg",
-    "query": "?shot=skirmish&seed=42"
-  },
-  {
-    "name": "4-debrief.jpg",
-    "query": "?shot=debrief&seed=42"
-  }
-]
+[{"name":"1-cover.jpg","query":"?shot=cover&seed=42"},{"name":"2-gale-wall.jpg","query":"?shot=storm&seed=42"},{"name":"3-harbour.jpg","query":"?shot=harbour&seed=42"},{"name":"4-touchdown.jpg","query":"?shot=debrief&seed=42"}]

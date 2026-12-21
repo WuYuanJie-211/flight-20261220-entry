@@ -1,4 +1,5 @@
-// GALE COAST — sky: palettes, sun and moon, parallax ridges, clouds, storm light.
+// GALE COAST: CROSSWIND MAIL — sky: palettes, sun and moon, snow-capped
+// parallax ridges, three shaded cloud layers, storm light and rain shafts.
 
 import { VIEW_W, VIEW_H, css, mixColor } from './project.js';
 import { makeRng } from './data.js';
@@ -31,6 +32,15 @@ export const PALETTES = {
     sand: [150, 132, 104], grass: [56, 84, 62], rock: [78, 72, 66], scrub: [44, 68, 50],
     haze: [130, 144, 158], night: 0.45, stars: 0, ringGlow: [255, 213, 74],
   },
+  touchdown: {
+    skyTop: [22, 26, 64], skyMid: [84, 60, 110], horizon: [248, 150, 84],
+    sun: [255, 170, 100], sunAz: -0.2, sunEl: 0.05,
+    ridgeFar: [52, 48, 84], ridgeNear: [30, 32, 58],
+    cloud: [120, 96, 130], cloudShade: [52, 44, 76],
+    sea: [16, 36, 66], seaHi: [255, 180, 110],
+    sand: [140, 112, 84], grass: [52, 78, 54], rock: [84, 76, 72], scrub: [40, 64, 46],
+    haze: [140, 100, 110], night: 0.72, stars: 0.5, ringGlow: [255, 176, 64],
+  },
   night: {
     skyTop: [6, 10, 28], skyMid: [16, 28, 56], horizon: [44, 62, 92],
     sun: [232, 238, 250], sunAz: -0.4, sunEl: 0.42,
@@ -56,9 +66,28 @@ function ridgeLine(seed, baseY, amp, parallax, camYaw) {
       const d = Math.abs(f - b.c) / b.w;
       if (d < 1) lift = Math.max(lift, b.h * (1 - d * d));
     }
-    pts.push([x, baseY - lift * amp]);
+    pts.push({ x, y: baseY - lift * amp, lift });
   }
   return pts;
+}
+
+// One shaded cumulus cluster: dark base, several offset puffs, lit top toward
+// the sun, bright rim. Puff offsets are seeded by position so clusters differ.
+function cloudCluster(ctx, pal, cx, cy, w, alpha, sunSide) {
+  const rng = makeRng(Math.floor(cx * 3 + cy * 7 + w) & 0xffff);
+  ctx.fillStyle = css(pal.cloudShade, alpha * 0.7);
+  ctx.beginPath(); ctx.ellipse(cx, cy + w * 0.08, w * 0.95, w * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = css(pal.cloud, alpha);
+  const puffs = 5;
+  for (let i = 0; i < puffs; i++) {
+    const f = i / (puffs - 1);
+    const px = cx + (f - 0.5) * w * 1.35 + (rng() - 0.5) * w * 0.14;
+    const py = cy - Math.sin(f * Math.PI) * w * 0.09 + (rng() - 0.5) * w * 0.05;
+    const pw = w * (0.34 + Math.sin(f * Math.PI) * 0.3 + rng() * 0.08);
+    ctx.beginPath(); ctx.ellipse(px, py, pw, pw * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = css(mixColor(pal.cloud, [255, 255, 255], 0.35), alpha * 0.75);
+  ctx.beginPath(); ctx.ellipse(cx + w * 0.16 * sunSide, cy - w * 0.11, w * 0.42, w * 0.08, 0, 0, Math.PI * 2); ctx.fill();
 }
 
 export function drawSky(ctx, cam, pal, t, opts = {}) {
@@ -78,7 +107,7 @@ export function drawSky(ctx, cam, pal, t, opts = {}) {
     ctx.fillStyle = 'rgba(235,242,255,0.9)';
     for (let i = 0; i < 130; i++) {
       const x = rng() * VIEW_W, y = rng() * horizonY * 0.8;
-      ctx.globalAlpha = 0.35 + rng() * 0.65;
+      ctx.globalAlpha = (0.35 + rng() * 0.65) * pal.stars;
       ctx.fillRect(x, y, rng() < 0.12 ? 2.4 : 1.4, 1.4);
     }
     ctx.globalAlpha = 1;
@@ -87,53 +116,93 @@ export function drawSky(ctx, cam, pal, t, opts = {}) {
   // Sun or moon disc with glow, placed by palette azimuth/elevation against camera yaw.
   const sunX = VIEW_W / 2 + (pal.sunAz - cam.yaw) * 620;
   const sunY = horizonY - pal.sunEl * 340 - cam.pitch * 300;
-  const glow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 260);
+  const glow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 280);
   glow.addColorStop(0, css(pal.sun, 0.85));
   glow.addColorStop(0.25, css(pal.sun, 0.32));
   glow.addColorStop(1, css(pal.sun, 0));
   ctx.fillStyle = glow;
-  ctx.fillRect(sunX - 280, sunY - 280, 560, 560);
+  ctx.fillRect(sunX - 300, sunY - 300, 600, 600);
   ctx.fillStyle = css(pal.sun);
   ctx.beginPath(); ctx.arc(sunX, sunY, pal.night > 0.9 ? 26 : 34, 0, Math.PI * 2); ctx.fill();
   if (pal.night > 0.9) {
     ctx.fillStyle = css(pal.skyTop, 0.38);
     ctx.beginPath(); ctx.arc(sunX + 9, sunY - 4, 19, 0, Math.PI * 2); ctx.fill();
   }
+  const sunSide = pal.sunAz - cam.yaw >= 0 ? 1 : -1;
 
-  // Two parallax ridge silhouettes.
+  // Two parallax ridge silhouettes with snow on the high bumps.
   for (const [seed, base, amp, par, col] of [
-    [31, horizonY + 4, 40, 0.14, pal.ridgeFar],
-    [57, horizonY + 18, 58, 0.3, pal.ridgeNear],
+    [31, horizonY + 4, 46, 0.14, pal.ridgeFar],
+    [57, horizonY + 18, 64, 0.3, pal.ridgeNear],
   ]) {
     const pts = ridgeLine(seed, base, amp, par, cam.yaw);
     ctx.fillStyle = css(col);
     ctx.beginPath();
     ctx.moveTo(-140, horizonY + 90);
-    for (const [x, y] of pts) ctx.lineTo(x, y);
+    for (const p of pts) ctx.lineTo(p.x, p.y);
     ctx.lineTo(VIEW_W + 140, horizonY + 90);
     ctx.closePath(); ctx.fill();
+    // Snow caps: white stroke along the crest where the lift is high.
+    ctx.strokeStyle = css(mixColor([245, 248, 252], pal.haze, 0.25), 0.9);
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    let pen = false;
+    for (const p of pts) {
+      if (p.lift > 0.62) {
+        if (!pen) { ctx.moveTo(p.x, p.y + 1); pen = true; } else ctx.lineTo(p.x, p.y + 1);
+      } else pen = false;
+    }
+    ctx.stroke();
   }
 
-  // Cloud deck: seeded billboard clusters drifting with time and yaw parallax.
+  // Cloud layer 1: high cirrus streaks, slow parallax.
+  const cirrus = makeRng(913);
+  ctx.fillStyle = css(pal.cloud, 0.28);
+  for (let i = 0; i < 9; i++) {
+    const cx = ((cirrus() * 1.3 - 0.15) * VIEW_W - cam.yaw * 120 + t * 1.2) % (VIEW_W + 400);
+    const cy = 16 + cirrus() * horizonY * 0.22;
+    const w = 130 + cirrus() * 190;
+    ctx.beginPath(); ctx.ellipse(cx < -200 ? cx + VIEW_W + 400 : cx, cy, w, w * 0.045, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // Cloud layer 2: mid cumulus clusters, shaded, drifting with time and yaw.
   const rng = makeRng(4242);
   const clouds = [];
-  for (let i = 0; i < 27; i++) {
-    clouds.push({
-      x: rng() * 1.3 - 0.15, y: rng() * 0.55, s: 30 + rng() * 76, d: 0.3 + rng() * 0.7,
-    });
+  for (let i = 0; i < 16; i++) {
+    clouds.push({ x: rng() * 1.3 - 0.15, y: rng() * 0.5, s: 46 + rng() * 92, d: 0.35 + rng() * 0.65 });
   }
   for (const c of clouds) {
-    const cx = ((c.x * VIEW_W - cam.yaw * 260 * c.d + t * 3 * c.d) % (VIEW_W + 320) + VIEW_W + 320) % (VIEW_W + 320) - 160;
-    const cy = 22 + c.y * horizonY * 0.8;
-    const w = c.s * (opts.storm ? 1.9 : 1);
-    ctx.fillStyle = css(pal.cloudShade, 0.4);
-    ctx.beginPath(); ctx.ellipse(cx, cy + w * 0.07, w, w * 0.20, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = css(pal.cloud, 0.62);
-    ctx.beginPath(); ctx.ellipse(cx - w * 0.06, cy, w * 0.9, w * 0.18, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.ellipse(cx + w * 0.28, cy - w * 0.05, w * 0.5, w * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+    const cx = ((c.x * VIEW_W - cam.yaw * 260 * c.d + t * 3 * c.d) % (VIEW_W + 360) + VIEW_W + 360) % (VIEW_W + 360) - 180;
+    const cy = 30 + c.y * horizonY * 0.72;
+    cloudCluster(ctx, pal, cx, cy, c.s * (opts.storm ? 1.7 : 1), opts.storm ? 0.8 : 0.66, sunSide);
+  }
+  // Cloud layer 3: low scud, larger and darker, fast parallax near the horizon.
+  const scud = makeRng(5150);
+  for (let i = 0; i < 7; i++) {
+    const sx = scud() * 1.3 - 0.15, sy = scud(), ss = 90 + scud() * 130;
+    const cx = ((sx * VIEW_W - cam.yaw * 420 + t * 7) % (VIEW_W + 480) + VIEW_W + 480) % (VIEW_W + 480) - 240;
+    const cy = horizonY * (0.62 + sy * 0.3);
+    cloudCluster(ctx, pal, cx, cy, ss, opts.storm ? 0.85 : 0.3, sunSide);
   }
 
   if (opts.storm) {
+    // Sunlit break on the left: a bright patch where the deck tears open.
+    const breakX = VIEW_W * 0.18 - cam.yaw * 160;
+    const breakGlow = ctx.createRadialGradient(breakX, horizonY - 120, 10, breakX, horizonY - 120, 300);
+    breakGlow.addColorStop(0, 'rgba(255,240,200,0.4)');
+    breakGlow.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = breakGlow;
+    ctx.fillRect(breakX - 320, horizonY - 440, 640, 640);
+    // Rain shafts: slanted translucent curtains under the storm wall.
+    ctx.fillStyle = 'rgba(170,195,220,0.16)';
+    for (const [rx, rw] of [[0.58, 150], [0.72, 200], [0.86, 130]]) {
+      const x0 = VIEW_W * rx - cam.yaw * 200;
+      ctx.beginPath();
+      ctx.moveTo(x0, horizonY - 190);
+      ctx.lineTo(x0 + rw, horizonY - 190);
+      ctx.lineTo(x0 + rw - 60, horizonY + 30);
+      ctx.lineTo(x0 - 60, horizonY + 30);
+      ctx.closePath(); ctx.fill();
+    }
     // Lightning: a frozen bolt plus a broad flash that lights the deck.
     const flash = 0.5 + 0.5 * Math.sin(t * 2.1);
     ctx.fillStyle = `rgba(210,225,255,${0.10 + flash * 0.10})`;
