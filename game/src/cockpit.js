@@ -189,35 +189,42 @@ function avionicsStack(ctx, run, nums) {
   }
   ctx.fillStyle = '#ffffff';
   ctx.beginPath(); ctx.arc(px(run.plane.x), py(run.plane.z), 3.6, 0, Math.PI * 2); ctx.fill();
-  // Digital readouts: SPD, ALT, HDG and SCORE at 60 px+ — the numerals of this shot.
+  // Digital readouts: SPD, ALT, HDG in three separated cells — centred
+  // values, divider rules between cells, so 142 / 509 / 349 parse as three
+  // numbers at thumbnail size instead of one run-together string.
   const bigCells = [
     ['SPD KT', String(nums.spdKt)], ['ALT FT', fmtInt(nums.altFt)], ['HDG', String(nums.hdg).padStart(3, '0')],
   ];
   bigCells.forEach(([label, val], i) => {
-    const cx0 = x + 16 + i * 106, cy0 = y + 152;
+    const cx0 = x + 10 + i * 107, cy0 = y + 152, cw = 103;
     ctx.fillStyle = 'rgba(255,255,255,0.07)';
-    ctx.beginPath(); ctx.roundRect(cx0, cy0, 100, 76, 8); ctx.fill();
+    ctx.beginPath(); ctx.roundRect(cx0, cy0, cw, 76, 8); ctx.fill();
+    if (i > 0) {
+      ctx.strokeStyle = 'rgba(180,210,240,0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(cx0 - 2, cy0 + 8); ctx.lineTo(cx0 - 2, cy0 + 68); ctx.stroke();
+    }
     ctx.fillStyle = 'rgba(160,195,230,0.95)';
     ctx.font = '700 17px Arial, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(label, cx0 + 8, cy0 + 21);
+    ctx.textAlign = 'center';
+    ctx.fillText(label, cx0 + cw / 2, cy0 + 21);
     ctx.fillStyle = PAPER;
-    ctx.font = '800 60px "Arial Narrow", Arial, sans-serif';
-    ctx.fillText(val, cx0 + 8, cy0 + 70);
+    ctx.font = '800 52px "Arial Narrow", Arial, sans-serif';
+    ctx.fillText(val, cx0 + cw / 2, cy0 + 68);
   });
   ctx.fillStyle = AMBER;
   ctx.font = '700 20px Arial, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('SCORE', x + 16, y + 248);
+  ctx.fillText('SCORE', x + 16, y + 244);
   ctx.fillStyle = PAPER;
-  ctx.font = '800 64px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText(fmtInt(nums.score), x + 16, y + 294);
+  ctx.font = '800 60px "Arial Narrow", Arial, sans-serif';
+  ctx.fillText(fmtInt(nums.score), x + 16, y + 290);
   ctx.fillStyle = PAPER;
-  ctx.font = '700 23px Arial, sans-serif';
+  ctx.font = '700 24px Arial, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(`FUEL ${Math.round(run.fuel)}%`, x + w - 16, y + 248);
-  ctx.fillText(`MAIL ${nums.mailLb} LB`, x + w - 16, y + 272);
-  ctx.fillText(`CRAB ${run.crabDeg}°`, x + w - 16, y + 296);
+  ctx.fillText(`FUEL ${Math.round(run.fuel)}%`, x + w - 16, y + 244);
+  ctx.fillText(`MAIL ${nums.mailLb} LB`, x + w - 16, y + 269);
+  ctx.fillText(`CRAB ${run.crabDeg}°`, x + w - 16, y + 294);
 }
 
 export function drawCockpit(ctx, run, t) {
@@ -302,9 +309,9 @@ export function drawCockpit(ctx, run, t) {
   ctx.fillStyle = '#232b38';
   ctx.beginPath(); ctx.roundRect(138, 660, 112, 116, 10); ctx.fill();
   ctx.fillStyle = 'rgba(190,215,240,0.95)';
-  ctx.font = '700 17px Arial, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText('THR PROP MIX', 148, 688);
+  ctx.font = '700 15px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('THR PROP MIX', 194, 688);
   const levers = [
     ['#ffb040', p.throttle], ['#7fe3ff', 0.82], ['#ff6a5e', 0.64],
   ];

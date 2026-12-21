@@ -9,7 +9,7 @@ import { drawPlane, drawGroundShadow, drawContrails, LIVERIES, liveryFor } from 
 import { drawRings } from './rings.js';
 import { drawHud, drawTitleBlock, panel, PAPER, AMBER, fmtInt, fmtTime } from './hud.js';
 import { drawCockpit } from './cockpit.js';
-import { settleRun } from './engine.js';
+import { settleRun, KG_TO_LB } from './engine.js';
 import { COURSE, courseCenterX } from './data.js';
 
 function ringScreenPos(cam, run) {
@@ -43,8 +43,14 @@ function drawWorld(ctx, cam, run, pal, opts = {}) {
 export function renderCover(ctx, run) {
   // Golden-hour chase: the full bush plane banked across the lower frame,
   // rings ahead on the nose line, lighthouse coast and harbour town below.
-  const cam = chaseCamera(makeCamera(), run.plane, 14.8, 5.0, 0.35);
-  cam.pitch -= 0.045;
+  const cam = chaseCamera(makeCamera(), run.plane, 16.8, 5.8, 0.35);
+  // Parallax offset: camera stepped left of the plane's axis so the near
+  // plane slides right in frame while the far ring barely moves — ring 4
+  // ends clear of the plane silhouette as the focal point ahead.
+  cam.x -= Math.cos(cam.yaw) * 2.6;
+  cam.z += Math.sin(cam.yaw) * 2.6;
+  cam.yaw += 0.045; // swing the frame right so ring 4 clears the HDG pill
+  cam.pitch -= 0.06;
   const pal = PALETTES.dusk;
   const rivals = [courierByName(run, 'JUN PARK'), courierByName(run, 'PETRA LIND')].filter(Boolean);
   drawWorld(ctx, cam, run, pal, { rivals });
@@ -99,14 +105,14 @@ export function renderHarbour(ctx, run) {
   drawWorld(ctx, cam, run, pal, { rivals, rivalFlaps: 20 });
   drawHarbourGuides(ctx, cam, run);
   drawPlane(ctx, cam, pal, run.plane, LIVERIES.player, { t: run.t, flapsDeg: run.flapsDeg });
-  drawHud(ctx, run, { cam, rivals, missionLine: true, ringScreen: ringScreenPos(cam, run) });
+  drawHud(ctx, run, { cam, rivals, missionLine: true, declutter: true, ringScreen: ringScreenPos(cam, run) });
 }
 
 // Debrief grade card (replaces the leaderboard): S badge, big score, the four
 // graded metrics, and the ladder context line. All numbers from settleRun.
 export function drawGradeCard(ctx, run) {
   const s = settleRun(run);
-  const w = 462, h = 560, x = VIEW_W - w - 22, y = 16;
+  const w = 462, h = 584, x = VIEW_W - w - 22, y = 16;
   ctx.fillStyle = 'rgba(11,26,46,0.88)';
   ctx.strokeStyle = 'rgba(180,210,240,0.4)';
   ctx.lineWidth = 1.5;
@@ -116,7 +122,7 @@ export function drawGradeCard(ctx, run) {
   const ix = x + 26;
   ctx.textAlign = 'left';
   ctx.fillStyle = '#f7e9c8';
-  ctx.font = '800 30px "Arial Narrow", Arial, sans-serif';
+  ctx.font = '800 28px "Arial Narrow", Arial, sans-serif';
   ctx.fillText(run.phase === 'landed' ? 'SHIFT COMPLETE — LANDED' : run.phase === 'crashed' ? 'SHIFT LOST — CRASHED' : 'SHIFT OVER — TIME', ix, y + 48);
 
   // Grade badge.
@@ -146,7 +152,9 @@ export function drawGradeCard(ctx, run) {
     ['TOUCHDOWN', td ? `${td.fpm} FPM` : '—', 60],
     ['CENTERLINE', td ? `${td.offset.toFixed(1)} M` : '—', 38],
     ['FUEL LEFT', `${Math.round(s.fuelLeft)}%`, 60],
-    ['MAIL DELIVERED', `${s.mailDeliveredKg} KG`, 38],
+    // Pounds throughout, matching every HUD readout: 152 kg delivered is
+    // 335 LB (419 LB aboard at the cover minus 84 LB left at landing).
+    ['MAIL DELIVERED', `${Math.round(s.mailDeliveredKg * KG_TO_LB)} LB`, 38],
     ['RINGS', `${s.ringsPassed}/${s.ringsTotal}`, 60],
     ['TIME', `${fmtTime(s.timeSec)} · PAR ${fmtTime(COURSE.parTime)}`, 32],
   ];
@@ -167,13 +175,18 @@ export function drawGradeCard(ctx, run) {
   ctx.fillStyle = 'rgba(255,240,200,0.97)';
   ctx.font = '800 25px "Arial Narrow", Arial, sans-serif';
   ctx.fillText(`${fmtInt(s.preStorm)} + ${fmtInt(s.stormSector)} + ${s.landingAward} = ${fmtInt(s.total)}`, ix, ry);
-  ry += 34;
+  ry += 38;
   ctx.fillStyle = AMBER;
   ctx.font = '800 27px "Arial Narrow", Arial, sans-serif';
   ctx.fillText(`COAST LADDER #${s.playerRank} OF ${s.ladderSize}`, ix, ry);
+  // Footer on its own line below a divider, a clear 30 px under the ladder
+  // line so the two never strike through each other.
+  ctx.strokeStyle = 'rgba(180,210,240,0.3)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.moveTo(ix, ry + 16); ctx.lineTo(x + w - 26, ry + 16); ctx.stroke();
   ctx.fillStyle = 'rgba(190,215,240,0.9)';
   ctx.font = '700 21px Arial, sans-serif';
-  ctx.fillText('R — FLY AGAIN · N — NEW COAST', ix, y + h - 16);
+  ctx.fillText('R — FLY AGAIN · N — NEW COAST', ix, y + h - 20);
   return s;
 }
 

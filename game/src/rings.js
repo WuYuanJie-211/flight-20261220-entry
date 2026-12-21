@@ -1,7 +1,7 @@
 // GALE COAST: CROSSWIND MAIL — torus target rings with glow, inner depth
 // ring, numbered pennants, and a guide beam with mooring buoys on the next gate.
 
-import { projectPoint, css, mixColor, hazeMix } from './project.js';
+import { projectPoint, css, mixColor, hazeMix, VIEW_W, VIEW_H } from './project.js';
 
 const RING_COLORS = {
   open: [255, 176, 64],
@@ -54,11 +54,18 @@ export function drawRing(ctx, cam, ring, pal, isNext, t, planePos) {
   }
 
   // Main torus rim with glow; lit arc on the sun side, shaded arc opposite.
+  // The next gate gets a thicker rim and an outer halo ring so it reads as
+  // the focal point ahead of the plane, not as background decoration.
+  if (isNext && ring.state === 'open') {
+    ctx.strokeStyle = 'rgba(255,214,120,0.4)';
+    ctx.lineWidth = Math.max(3, tube * 0.55);
+    ctx.beginPath(); ctx.arc(c.x, c.y, rPx * 1.17, 0, Math.PI * 2); ctx.stroke();
+  }
   ctx.save();
   ctx.shadowColor = css(hazed, 0.9);
-  ctx.shadowBlur = isNext ? Math.min(30, rPx * 0.22) : Math.min(14, rPx * 0.1);
+  ctx.shadowBlur = isNext ? Math.min(38, rPx * 0.3) : Math.min(14, rPx * 0.1);
   ctx.strokeStyle = css(hazed);
-  ctx.lineWidth = tube;
+  ctx.lineWidth = isNext ? tube * 1.35 : tube;
   ctx.beginPath(); ctx.arc(c.x, c.y, rPx, 0, Math.PI * 2); ctx.stroke();
   ctx.restore();
   ctx.strokeStyle = css(mixColor(hazed, [255, 255, 255], 0.55), 0.9);
@@ -67,46 +74,59 @@ export function drawRing(ctx, cam, ring, pal, isNext, t, planePos) {
   ctx.strokeStyle = css(mixColor(hazed, [40, 26, 10], 0.5), 0.8);
   ctx.beginPath(); ctx.arc(c.x, c.y, rPx, Math.PI * 0.1, Math.PI * 0.7); ctx.stroke();
 
-  // Pulsing guide chevrons on the next ring only.
+  // Pulsing guide chevrons on the next ring only, reaching past the halo
+  // so the gate reads as the focal point even at thumbnail size.
   if (isNext && ring.state === 'open') {
     const pulse = 0.5 + 0.5 * Math.sin(t * 4);
-    ctx.strokeStyle = `rgba(255,240,200,${0.35 + pulse * 0.4})`;
-    ctx.lineWidth = Math.max(2, tube * 0.5);
+    ctx.strokeStyle = `rgba(255,240,200,${0.4 + pulse * 0.4})`;
+    ctx.lineWidth = Math.max(2.5, tube * 0.6);
     for (const a of [Math.PI * 0.25, Math.PI * 0.75, Math.PI * 1.25, Math.PI * 1.75]) {
-      const x1 = c.x + Math.cos(a) * rPx * 1.12, y1 = c.y + Math.sin(a) * rPx * 1.12;
-      const x2 = c.x + Math.cos(a) * rPx * 0.9, y2 = c.y + Math.sin(a) * rPx * 0.9;
+      const x1 = c.x + Math.cos(a) * rPx * 1.26, y1 = c.y + Math.sin(a) * rPx * 1.26;
+      const x2 = c.x + Math.cos(a) * rPx * 0.88, y2 = c.y + Math.sin(a) * rPx * 0.88;
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     }
   }
 
-  // Number pennant at the ring's upper right: a gold flag on a short mast,
-  // sized to stay readable at review scale; the next gate adds its distance.
+  // Number pennant: a gold flag on a short mast, sized to stay readable at
+  // review scale; the next gate adds its distance. The pennant rides the
+  // lower right of the rim, but flips to the upper right when the lower
+  // anchor would sink behind the cockpit panel or off the frame bottom
+  // (the ring-18 pennant was clipped by the panel in the gale-wall shot),
+  // and the flag flips left when it would run off the right edge.
   if (rPx > 26) {
-    const ang = 0.5; // lower right, clear of chips and the heading tape
-    const mx = c.x + Math.cos(ang) * rPx, my = c.y + Math.sin(ang) * rPx;
     const fh = Math.max(20, Math.min(64, rPx * 0.42));
     const fw = fh * 1.5;
+    let ang = 0.5; // lower right, clear of chips and the heading tape
+    let mx = c.x + Math.cos(ang) * rPx, my = c.y + Math.sin(ang) * rPx;
+    if (my > VIEW_H * 0.55) {
+      ang = -0.55; // upper right: flag stays above the panel line
+      mx = c.x + Math.cos(ang) * rPx;
+      my = c.y + Math.sin(ang) * rPx;
+    }
+    my = Math.max(fh * 1.25 + 6, Math.min(VIEW_H - 8, my));
+    const flip = mx + fw > VIEW_W - 10;
+    const dir = flip ? -1 : 1;
     ctx.strokeStyle = 'rgba(30,30,36,0.9)';
     ctx.lineWidth = Math.max(2, fh * 0.07);
     ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx, my - fh * 1.15); ctx.stroke();
     ctx.fillStyle = isNext ? '#ffc83d' : '#f4e4c1';
     ctx.beginPath();
     ctx.moveTo(mx, my - fh * 1.15);
-    ctx.lineTo(mx + fw, my - fh * 0.92);
+    ctx.lineTo(mx + dir * fw, my - fh * 0.92);
     ctx.lineTo(mx, my - fh * 0.68);
     ctx.closePath(); ctx.fill();
     ctx.fillStyle = '#1c1408';
     ctx.font = `800 ${Math.round(fh * 0.52)}px "Arial Narrow", Arial, sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.fillText(String(ring.index + 1), mx + fh * 0.14, my - fh * 0.78);
+    ctx.textAlign = flip ? 'right' : 'left';
+    ctx.fillText(String(ring.index + 1), mx + dir * fh * 0.14, my - fh * 0.78);
     if (isNext && planePos) {
       const d = Math.round(Math.hypot(ring.x - planePos.x, ring.y - planePos.y, ring.z - planePos.z));
       ctx.font = `700 ${Math.round(Math.max(16, fh * 0.4))}px Arial, sans-serif`;
       ctx.strokeStyle = 'rgba(8,18,34,0.85)';
       ctx.lineWidth = 4;
-      ctx.strokeText(`${d} m`, mx + fh * 0.1, my - fh * 0.3);
+      ctx.strokeText(`${d} m`, mx + dir * fh * 0.1, my - fh * 0.3);
       ctx.fillStyle = 'rgba(255,240,200,0.95)';
-      ctx.fillText(`${d} m`, mx + fh * 0.1, my - fh * 0.3);
+      ctx.fillText(`${d} m`, mx + dir * fh * 0.1, my - fh * 0.3);
     }
   }
 }
