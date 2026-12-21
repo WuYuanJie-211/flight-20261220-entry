@@ -1,7 +1,5 @@
 // GALE COAST: CROSSWIND COURIER — chunky 3D torus target rings: beveled gold
-// bands with glow, big numbered pennants, shear ribbons streaming through
-// the hero gate, and a mooring-buoy guide beam under the next ring. Rings
-// read as fly-through targets at 256 px wide.
+// bands, numbered pennants, shear ribbons through the hero gate, guide beam.
 
 import { projectPoint, css, mixColor, hazeMix } from './project.js';
 
@@ -56,19 +54,25 @@ export function drawRing(ctx, cam, ring, pal, isNext, t, run) {
     }
   }
 
-  // Shear ribbons: gust streaks streaming sideways through the hero gate,
-  // offset by the live crab so the crosswind is visible in the frame.
+  // Shear ribbons: bold gust arrows streaming sideways through the hero
+  // gate, direction from the live crab so the crosswind is visible.
   if (isNext && ring.state === 'open' && run) {
     const dir = (run.crabDeg || 0) >= 0 ? 1 : -1;
-    ctx.strokeStyle = 'rgba(245,250,255,0.4)';
-    ctx.lineWidth = Math.max(1.6, rPx * 0.03);
-    for (let k = 0; k < 3; k++) {
-      const yy = c.y - ry * 0.4 + k * ry * 0.4;
-      const phase = ((t * 90 + k * 47) % (rPx * 2.2)) - rPx * 1.1;
+    ctx.lineWidth = Math.max(3, rPx * 0.055);
+    for (let k = 0; k < 4; k++) {
+      const yy = c.y - ry * 0.55 + k * ry * 0.36;
+      const phase = ((t * 90 + k * 47) % (rPx * 1.5)) - rPx * 0.75;
+      const x0 = c.x + phase - dir * rPx * 0.42, x1 = c.x + phase + dir * rPx * 0.42;
+      ctx.strokeStyle = 'rgba(10,20,36,0.55)';
+      ctx.beginPath(); ctx.moveTo(x0, yy + 2); ctx.lineTo(x1, yy + 5); ctx.stroke();
+      ctx.strokeStyle = 'rgba(190,240,255,0.92)';
+      ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy + 3); ctx.stroke();
+      ctx.fillStyle = 'rgba(190,240,255,0.95)';
       ctx.beginPath();
-      ctx.moveTo(c.x + phase - dir * rPx * 0.34, yy);
-      ctx.lineTo(c.x + phase + dir * rPx * 0.34, yy + 3);
-      ctx.stroke();
+      ctx.moveTo(x1 + dir * rPx * 0.09, yy + 3);
+      ctx.lineTo(x1 - dir * 2, yy - rPx * 0.05);
+      ctx.lineTo(x1 - dir * 2, yy + 3 + rPx * 0.05);
+      ctx.closePath(); ctx.fill();
     }
   }
 

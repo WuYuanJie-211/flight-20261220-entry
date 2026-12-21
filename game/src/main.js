@@ -1,5 +1,4 @@
-// GALE COAST: CROSSWIND COURIER — entry point: shot states for the dossier,
-// live play, input (steer, throttle, flaps, sack drop, cockpit), test hooks.
+// GALE COAST: CROSSWIND COURIER — entry point: shot states, live play, input, test hooks.
 
 import { newRun, stepRun, autopilotInput, runToBeat, settleRun, chainLine, livePos, rivalGap, approachState, STEP } from './engine.js';
 import { renderBeat, renderPlay, renderMenu, renderDebrief } from './scenes.js';
@@ -17,10 +16,10 @@ const keys = new Set();
 let mouse = { x: 640, y: 400, active: false };
 let view = 'chase';
 let paused = false;
-let mode = 'menu'; // menu | flying | settled
+let mode = 'menu';
 let run = null;
 let autopilot = false;
-let flapMode = null; // null = auto schedule; F cycles 0 / 10 / 20 / auto
+let flapMode = null;
 let accumulator = 0;
 let lastStamp = 0;
 let lastAnnouncedEvent = '';
@@ -57,7 +56,7 @@ function currentInput() {
 
 function frame(stamp) {
   requestAnimationFrame(frame);
-  if (shot) return; // shot states render once below and stay frozen
+  if (shot) return;
   const dtReal = Math.min(0.1, (stamp - lastStamp) / 1000 || 0);
   lastStamp = stamp;
   if (mode === 'menu') {
@@ -126,7 +125,6 @@ canvas.addEventListener('wheel', (e) => {
   }
 }, { passive: true });
 
-// Test hooks: the playtest drives the real engine through these, never a mock.
 window.__gale = {
   start: () => startRun(),
   setAutopilot: (v) => { autopilot = !!v; },
@@ -193,7 +191,7 @@ window.__gale = {
 
 if (shot) {
   const hint = document.getElementById('hint');
-  if (hint) hint.style.display = 'none'; // dossier frames stay pure canvas
+  if (hint) hint.style.display = 'none';
   run = runToBeat(seed, shot);
   renderBeat(ctx, run, shot);
   window.__galeReady = true;

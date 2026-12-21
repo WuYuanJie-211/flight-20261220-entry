@@ -1,8 +1,6 @@
-// GALE COAST: CROSSWIND COURIER — perspective heightfield terrain with strong
-// per-face relief shading, a foam-edged coastline, sun-glitter water, field
-// patchwork with converging roads, snow caps and animated surf; lit runways
-// with approach lights and PAPI; 240 landmarks from lighthouse to freighter,
-// drawn as massed, window-lit harbour towns that read as places at 256 px.
+// GALE COAST: CROSSWIND COURIER — perspective heightfield terrain: strong
+// relief shading, foam coastline, sun-glitter water, saturated field
+// patchwork, town roof mass, lit runways, 240 landmarks.
 
 import { projectPoint, projectPointNear, hazeMix, mixColor, css, shadeColor, VIEW_W, VIEW_H } from './project.js';
 import { COURSE, courseCenterX, makeRng } from './data.js';
@@ -18,8 +16,8 @@ function cellHash(i, j) {
 }
 
 const FIELD_COLORS = [
-  [104, 168, 96], [128, 178, 94], [208, 178, 102], [158, 140, 96], [80, 126, 78], [182, 160, 88],
-  [116, 158, 84], [196, 150, 86],
+  [72, 148, 70], [102, 168, 72], [198, 156, 76], [138, 116, 72], [52, 110, 62], [170, 138, 70],
+  [90, 142, 64], [182, 126, 64],
 ];
 
 export function drawTerrain(ctx, cam, world, pal, t) {
@@ -56,11 +54,11 @@ export function drawTerrain(ctx, cam, world, pal, t) {
         // Sea: depth bands, a bright sun-glitter column under the sun
         // azimuth, whitecap sparkle, and animated surf at the shore.
         const depthT = Math.min(1, Math.max(0, -hAvg / 16));
-        col = mixColor(mixColor(pal.sea, [122, 162, 186], 0.3), pal.sea, depthT);
+        col = mixColor(mixColor(pal.sea, [46, 100, 148], 0.4), pal.sea, depthT);
         const glitter = Math.max(0, 1 - Math.abs((a.x - cam.x) - Math.sin(pal.sunAz) * depth * 0.34) / (240 + depth * 0.22));
         const sparkle = cellHash(Math.floor(a.x / 23) + Math.floor(t * 2.4), Math.floor(a.z / 23));
-        const shine = glitter * glitter * (0.62 + 0.3 * sparkle);
-        col = mixColor(col, pal.seaHi, Math.min(0.85, shine));
+        const shine = glitter * glitter * (0.5 + 0.3 * sparkle);
+        col = mixColor(col, pal.seaHi, Math.min(0.62, shine));
         if (sparkle > 0.95) col = mixColor(col, [250, 252, 255], 0.4); // whitecaps
         if (hAvg > -2.6) {
           const surf = 0.5 + 0.5 * Math.sin(hAvg * 4.4 - t * 2.1 + cellHash(j, i) * 2.4);
@@ -74,26 +72,34 @@ export function drawTerrain(ctx, cam, world, pal, t) {
         let base = pal.grass;
         if (hAvg < 2.6) base = pal.sand;
         else if (hAvg > 74 || slope > 22) base = pal.rock;
-        else if (block < 0.62) base = mixColor(FIELD_COLORS[Math.floor(block * 13) % FIELD_COLORS.length], pal.grass, 0.2);
+        else if (block < 0.62) base = mixColor(FIELD_COLORS[Math.floor(block * 13) % FIELD_COLORS.length], pal.grass, 0.12);
         else if (jitter < 0.16) base = pal.scrub;
-        base = mixColor(base, jitter > 0.5 ? [255, 252, 240] : [20, 30, 20], Math.abs(jitter - 0.5) * 0.1);
+        base = mixColor(base, jitter > 0.5 ? [255, 252, 240] : [20, 30, 20], Math.abs(jitter - 0.5) * 0.08);
         const roadL = courseCenterX(a.z) - 150, roadR = courseCenterX(a.z) + 190;
         const onRoad = (Math.abs(a.x - roadL) < 7 || Math.abs(a.x - roadR) < 7) && hAvg > 1.5;
         const inTown = (a.z > 8200 && a.z < 9200 || a.z > 10200 && a.z < 11400 || a.z > 1200 && a.z < 2100)
           && Math.abs(a.x - courseCenterX(a.z)) < 460;
         const onStreet = inTown && (Math.abs(((a.z % 92) + 92) % 92) < 3 || Math.abs(((a.x % 92) + 92) % 92) < 3);
+        // Town roof mass: deterministic roof-colour blocks so harbour towns
+        // read as built-up places, not bare fields.
+        if (inTown && hAvg > 2.2) {
+          const roofHash = cellHash(Math.floor(a.x / 46), Math.floor(a.z / 46));
+          if (roofHash > 0.38) base = mixColor(base, roofHash > 0.72 ? [86, 100, 124] : [166, 94, 68], 0.7);
+        }
         // Strong relief shading: face normal against the sun, plus a height
         // band so ridges and valleys separate at thumbnail size.
         const nx = (a.h - b.h) * 0.085, nz = (a.h - d.h) * 0.085;
         const band = Math.min(0.3, Math.max(0, hAvg) * 0.0032);
-        const light = 0.52 + (nx * sun.x + nz * sun.z + sun.y * 0.55) * 0.85 + band;
-        col = shadeColor(base, Math.max(0.2, Math.min(1.25, light)));
+        const light = 0.46 + (nx * sun.x + nz * sun.z + sun.y * 0.55) * 1.0 + band;
+        col = shadeColor(base, Math.max(0.18, Math.min(1.3, light)));
         if (hAvg > 82) col = mixColor(col, [246, 250, 253], Math.min(0.92, (hAvg - 82) / 24));
+        if (slope > 14) col = mixColor(col, [58, 50, 44], 0.3); // edge darkening
         if (slope > 28) col = mixColor(col, [62, 54, 48], 0.4); // cliff shadow
         if (onRoad || onStreet) col = shadeColor([98, 100, 106], Math.max(0.3, light));
         if (hAvg >= 0.4 && hAvg < 1.9) col = mixColor(col, [250, 253, 254], 0.55); // foam edge
+        if (hAvg >= 1.9 && hAvg < 3.4) col = mixColor(col, [64, 82, 56], 0.38); // vegetated shore line
       }
-      col = mixColor(col, pal.haze, hazeMix(depth) * 0.8);
+      col = mixColor(col, pal.haze, hazeMix(depth) * 0.5);
       ctx.fillStyle = css(col);
       ctx.beginPath();
       ctx.moveTo(a.p.x, a.p.y); ctx.lineTo(b.p.x, b.p.y); ctx.lineTo(c.p.x, c.p.y); ctx.lineTo(d.p.x, d.p.y);

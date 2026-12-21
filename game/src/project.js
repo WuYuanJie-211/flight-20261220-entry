@@ -1,8 +1,5 @@
-// GALE COAST: CROSSWIND COURIER — camera and perspective projection (own
-// math, no library). The chase camera sits low and close behind the plane:
-// at the default 10.8 m the 15.2 m wingspan fills about 70% of the frame
-// width, the horizon rides near 38% height, and the terrain runs full-bleed
-// to a bright horizon — the rear-chase language the whole game is framed in.
+// GALE COAST: CROSSWIND COURIER — camera and perspective projection: low
+// rear-chase framing, wingspan filling ~70% of the frame width.
 
 export const VIEW_W = 1280;
 export const VIEW_H = 800;
@@ -11,8 +8,6 @@ export function makeCamera() {
   return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.05 };
 }
 
-// Place the camera for a chase view: low behind the plane, sharing a little
-// of its bank so the nose line stays centred while the wings tilt.
 export function chaseCamera(cam, plane, dist = 11.8, height = 3.5, rollShare = 0.3) {
   const back = {
     x: -Math.sin(plane.yaw) * Math.cos(plane.pitch),
@@ -28,9 +23,7 @@ export function chaseCamera(cam, plane, dist = 11.8, height = 3.5, rollShare = 0
   return cam;
 }
 
-// Chase view aligned to the ground track instead of the heading: the camera
-// sits on the track line behind the plane and looks along it, while the
-// plane is drawn at its heading, so a crosswind crab reads in the frame.
+// Track-aligned chase: plane drawn at heading, so the crab reads in frame.
 export function chaseCameraTrack(cam, plane, trackYaw, dist = 12.5, height = 5.5, rollShare = 0.3) {
   cam.x = plane.x - Math.sin(trackYaw) * Math.cos(plane.pitch) * dist;
   cam.y = plane.y - Math.sin(plane.pitch) * dist + height;
@@ -51,10 +44,8 @@ export function cockpitCamera(cam, plane) {
   return cam;
 }
 
-// Project a world point. Returns {x, y, depth, scale} in canvas pixels, or null behind the camera.
 export function projectPoint(cam, wx, wy, wz) {
   let dx = wx - cam.x, dy = wy - cam.y, dz = wz - cam.z;
-  // World -> camera: undo yaw (forward is (sin yaw, cos yaw) in xz), then pitch, then roll.
   const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
   let x1 = dx * cy - dz * sy;
   let z1 = dx * sy + dz * cy;
@@ -75,9 +66,7 @@ export function projectPoint(cam, wx, wy, wz) {
   };
 }
 
-// Terrain-mesh variant: points just under or beside the camera clamp to a
-// minimum depth instead of vanishing, so the mesh still covers the frame
-// edges on low cameras. Only points well behind the camera return null.
+// Terrain-mesh variant: near points clamp to a minimum depth.
 export function projectPointNear(cam, wx, wy, wz) {
   const dx = wx - cam.x, dy = wy - cam.y, dz = wz - cam.z;
   const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);

@@ -1,13 +1,10 @@
-// GALE COAST: CROSSWIND COURIER — sky: bright palettes, sun glow, snow-capped
-// parallax ridges, three shaded cloud layers and a haze band at the horizon.
-// Every palette stays bright: the frame is daylight-to-golden-hour, never a
-// dark void, so terrain and aircraft read at thumbnail size.
+// GALE COAST: CROSSWIND COURIER — sky: bright palettes, sun glow, ridges,
+// shaded cloud layers, horizon haze. Palettes stay daylight-to-golden-hour.
 
 import { VIEW_W, VIEW_H, css, mixColor } from './project.js';
 import { makeRng } from './data.js';
 
 export const PALETTES = {
-  // Golden-hour cover: warm horizon, blue upper sky, glittering sea.
   cover: {
     skyTop: [62, 118, 196], skyMid: [140, 186, 228], horizon: [252, 206, 140],
     sun: [255, 214, 130], sunAz: 0.32, sunEl: 0.2,
@@ -26,7 +23,6 @@ export const PALETTES = {
     sand: [232, 204, 150], grass: [100, 162, 96], rock: [136, 122, 106], scrub: [76, 124, 78],
     haze: [206, 228, 242], night: 0, stars: 0, ringGlow: [255, 180, 64],
   },
-  // Gale wall: bright steel-blue, dark squall masses, lightning-lit edges.
   storm: {
     skyTop: [66, 88, 124], skyMid: [118, 140, 168], horizon: [178, 194, 206],
     sun: [220, 230, 240], sunAz: 0.5, sunEl: 0.3,
@@ -36,7 +32,6 @@ export const PALETTES = {
     sand: [172, 152, 120], grass: [70, 102, 74], rock: [94, 86, 78], scrub: [56, 86, 58],
     haze: [156, 172, 186], night: 0.22, stars: 0, ringGlow: [255, 216, 80],
   },
-  // Golden-hour touchdown: warm light, lit town, bright bay beyond the strip.
   touchdown: {
     skyTop: [70, 104, 178], skyMid: [168, 150, 196], horizon: [252, 180, 104],
     sun: [255, 186, 110], sunAz: -0.25, sunEl: 0.1,
@@ -120,7 +115,6 @@ export function drawSky(ctx, cam, pal, t, opts = {}) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-  // Sun disc + glow, placed by palette azimuth against the camera yaw.
   const f = (VIEW_H / 2) / Math.tan(cam.fov / 2);
   let sunYaw = (pal.sunAz || 0) - cam.yaw;
   while (sunYaw > Math.PI) sunYaw -= Math.PI * 2;
@@ -138,7 +132,6 @@ export function drawSky(ctx, cam, pal, t, opts = {}) {
     ctx.beginPath(); ctx.arc(sx, sy, 17, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Three cloud layers: far wisps, mid cumulus, near scud (storm: dark mass).
   const drift = (t * 3) % 1600;
   cloudCluster(ctx, pal, 240 - cam.yaw * 120, hy * 0.3, 300, 0.55, true);
   cloudCluster(ctx, pal, 880 - cam.yaw * 120, hy * 0.22, 360, 0.5, true);
@@ -151,11 +144,9 @@ export function drawSky(ctx, cam, pal, t, opts = {}) {
     cloudCluster(ctx, pal, 660 - cam.yaw * 320, hy * 0.6, 430, 0.5, true);
   }
 
-  // Snow-capped ridge silhouettes, far then near.
   ridgeBand(ctx, pal, cam, 7, 6, 74, pal.ridgeFar, true);
   ridgeBand(ctx, pal, cam, 13, 0, 44, pal.ridgeNear, false);
 
-  // Haze band hugging the horizon.
   const hz = ctx.createLinearGradient(0, hy - 46, 0, hy + 26);
   hz.addColorStop(0, css(pal.haze, 0));
   hz.addColorStop(0.72, css(pal.haze, 0.5));

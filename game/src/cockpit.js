@@ -1,8 +1,6 @@
-// GALE COAST: CROSSWIND COURIER — cockpit: slim A-pillars and a brow bar over
-// ≥65% open glass, a 160 px attitude ball with five lit round gauges (speed,
-// altitude, heading, climb, crosswind/crab), big glass numerals, rain on the
-// canopy, lightning-lit squall ahead and ILS needles on the panel. The world
-// — hero ring, rival, lighthouse beam — stays visible through the glass.
+// GALE COAST: CROSSWIND COURIER — cockpit: slim A-pillars over open glass,
+// attitude ball, lit round gauges, big glass numerals on a dark scrim, rain,
+// lightning, ILS needles. The world stays visible through the glass.
 
 import { VIEW_W, VIEW_H } from './project.js';
 import { flightNumbers, fmtInt, fmtTime, panel, textShadow, FONT } from './hud.js';
@@ -95,6 +93,14 @@ function attitudeBall(ctx, x, y, r, plane) {
 }
 
 function glassNumerals(ctx, run, nums) {
+  // Feathered dark scrim across the top band so glass numerals never wash
+  // out on pale cloud; a firmer plate carries the score line.
+  const scrim = ctx.createLinearGradient(0, 26, 0, 186);
+  scrim.addColorStop(0, 'rgba(10,20,32,0.66)');
+  scrim.addColorStop(0.72, 'rgba(10,20,32,0.6)');
+  scrim.addColorStop(1, 'rgba(10,20,32,0)');
+  ctx.fillStyle = scrim;
+  ctx.fillRect(0, 26, VIEW_W, 160);
   const items = [
     [`${nums.spdKt}`, 'KT', 150],
     [`${nums.altFt}`, 'FT', 400],
@@ -103,11 +109,12 @@ function glassNumerals(ctx, run, nums) {
     [`${nums.dropsDone}/${run.world.dropZones.length}`, 'DROP', 1130],
   ];
   for (const [val, label, x] of items) {
-    textShadow(ctx, val, x, 84, `900 58px ${FONT}`, '#ffffff', 'center');
-    textShadow(ctx, label, x, 110, `800 19px ${FONT}`, '#ffd76a', 'center');
+    textShadow(ctx, val, x, 92, `900 58px ${FONT}`, '#ffffff', 'center');
+    textShadow(ctx, label, x, 120, `800 19px ${FONT}`, '#ffd76a', 'center');
   }
-  textShadow(ctx, `SCORE ${fmtInt(nums.score)} · ${fmtTime(run.t)} · #${nums.pos}/${nums.field}`,
-    VIEW_W / 2, 146, `800 24px ${FONT}`, '#bfe0f4', 'center');
+  panel(ctx, VIEW_W / 2 - 330, 132, 660, 38, 0.62);
+  textShadow(ctx, `SCORE ${fmtInt(nums.score)} · ${fmtTime(run.t)} · #${nums.pos}/${nums.field} · HDG ${String(nums.hdg).padStart(3, '0')}°`,
+    VIEW_W / 2, 158, `800 24px ${FONT}`, '#bfe0f4', 'center');
 }
 
 function rainOnGlass(ctx, t, gustKt) {
