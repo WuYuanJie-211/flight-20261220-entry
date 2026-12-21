@@ -1,238 +1,167 @@
-// GALE COAST: CROSSWIND MAIL — sky: palettes, sun and moon, snow-capped
-// parallax ridges, three shaded cloud layers, storm light and rain shafts.
+// GALE COAST: CROSSWIND COURIER — sky: bright palettes, sun glow, snow-capped
+// parallax ridges, three shaded cloud layers and a haze band at the horizon.
+// Every palette stays bright: the frame is daylight-to-golden-hour, never a
+// dark void, so terrain and aircraft read at thumbnail size.
 
 import { VIEW_W, VIEW_H, css, mixColor } from './project.js';
 import { makeRng } from './data.js';
 
 export const PALETTES = {
-  dusk: {
-    skyTop: [38, 52, 96], skyMid: [146, 96, 110], horizon: [247, 168, 92],
-    sun: [255, 196, 110], sunAz: 0.15, sunEl: 0.16,
-    ridgeFar: [104, 92, 122], ridgeNear: [66, 70, 96],
-    cloud: [236, 176, 150], cloudShade: [120, 92, 116],
-    sea: [29, 78, 110], seaHi: [250, 180, 110],
-    sand: [226, 190, 138], grass: [110, 127, 74], rock: [138, 118, 100], scrub: [74, 116, 72],
-    haze: [240, 170, 120], night: 0.25, stars: 0, ringGlow: [255, 176, 64],
+  // Golden-hour cover: warm horizon, blue upper sky, glittering sea.
+  cover: {
+    skyTop: [62, 118, 196], skyMid: [140, 186, 228], horizon: [252, 206, 140],
+    sun: [255, 214, 130], sunAz: 0.32, sunEl: 0.2,
+    ridgeFar: [150, 168, 200], ridgeNear: [96, 128, 150],
+    cloud: [255, 244, 230], cloudShade: [196, 178, 190],
+    sea: [34, 112, 164], seaHi: [255, 216, 150],
+    sand: [238, 206, 152], grass: [104, 164, 94], rock: [150, 130, 108], scrub: [78, 128, 80],
+    haze: [246, 214, 168], night: 0.08, stars: 0, ringGlow: [255, 180, 64],
   },
   day: {
-    skyTop: [52, 116, 196], skyMid: [118, 178, 226], horizon: [196, 228, 240],
-    sun: [255, 244, 200], sunAz: 0.9, sunEl: 0.5,
-    ridgeFar: [140, 168, 196], ridgeNear: [92, 128, 140],
-    cloud: [252, 254, 255], cloudShade: [188, 204, 220],
-    sea: [30, 110, 160], seaHi: [220, 240, 255],
-    sand: [226, 198, 146], grass: [96, 156, 92], rock: [128, 116, 102], scrub: [72, 118, 74],
-    haze: [200, 226, 240], night: 0, stars: 0, ringGlow: [255, 176, 64],
+    skyTop: [52, 120, 202], skyMid: [126, 184, 230], horizon: [204, 232, 242],
+    sun: [255, 246, 204], sunAz: 0.9, sunEl: 0.5,
+    ridgeFar: [146, 174, 200], ridgeNear: [96, 132, 144],
+    cloud: [254, 255, 255], cloudShade: [190, 208, 224],
+    sea: [32, 114, 164], seaHi: [226, 242, 255],
+    sand: [232, 204, 150], grass: [100, 162, 96], rock: [136, 122, 106], scrub: [76, 124, 78],
+    haze: [206, 228, 242], night: 0, stars: 0, ringGlow: [255, 180, 64],
   },
+  // Gale wall: bright steel-blue, dark squall masses, lightning-lit edges.
   storm: {
-    skyTop: [44, 55, 78], skyMid: [90, 110, 138], horizon: [150, 165, 180],
-    sun: [200, 210, 220], sunAz: 0.5, sunEl: 0.3,
-    ridgeFar: [70, 84, 104], ridgeNear: [44, 56, 72],
-    cloud: [143, 163, 196], cloudShade: [70, 83, 110],
-    sea: [26, 58, 85], seaHi: [190, 210, 230],
-    sand: [150, 132, 104], grass: [56, 84, 62], rock: [78, 72, 66], scrub: [44, 68, 50],
-    haze: [130, 144, 158], night: 0.45, stars: 0, ringGlow: [255, 213, 74],
+    skyTop: [66, 88, 124], skyMid: [118, 140, 168], horizon: [178, 194, 206],
+    sun: [220, 230, 240], sunAz: 0.5, sunEl: 0.3,
+    ridgeFar: [96, 112, 134], ridgeNear: [62, 78, 98],
+    cloud: [168, 186, 210], cloudShade: [84, 98, 124],
+    sea: [30, 70, 102], seaHi: [206, 224, 238],
+    sand: [172, 152, 120], grass: [70, 102, 74], rock: [94, 86, 78], scrub: [56, 86, 58],
+    haze: [156, 172, 186], night: 0.22, stars: 0, ringGlow: [255, 216, 80],
   },
+  // Golden-hour touchdown: warm light, lit town, bright bay beyond the strip.
   touchdown: {
-    skyTop: [22, 26, 64], skyMid: [84, 60, 110], horizon: [248, 150, 84],
-    sun: [255, 170, 100], sunAz: -0.2, sunEl: 0.05,
-    ridgeFar: [52, 48, 84], ridgeNear: [30, 32, 58],
-    cloud: [120, 96, 130], cloudShade: [52, 44, 76],
-    sea: [16, 36, 66], seaHi: [255, 180, 110],
-    sand: [140, 112, 84], grass: [52, 78, 54], rock: [84, 76, 72], scrub: [40, 64, 46],
-    haze: [140, 100, 110], night: 0.72, stars: 0.5, ringGlow: [255, 176, 64],
-  },
-  night: {
-    skyTop: [6, 10, 28], skyMid: [16, 28, 56], horizon: [44, 62, 92],
-    sun: [232, 238, 250], sunAz: -0.4, sunEl: 0.42,
-    ridgeFar: [24, 34, 56], ridgeNear: [12, 20, 36],
-    cloud: [40, 54, 80], cloudShade: [18, 26, 44],
-    sea: [12, 32, 58], seaHi: [190, 210, 240],
-    sand: [112, 100, 80], grass: [40, 70, 52], rock: [62, 58, 54], scrub: [30, 54, 40],
-    haze: [46, 64, 96], night: 1, stars: 1, ringGlow: [255, 176, 64],
+    skyTop: [70, 104, 178], skyMid: [168, 150, 196], horizon: [252, 180, 104],
+    sun: [255, 186, 110], sunAz: -0.25, sunEl: 0.1,
+    ridgeFar: [128, 118, 162], ridgeNear: [84, 84, 118],
+    cloud: [250, 206, 170], cloudShade: [150, 122, 148],
+    sea: [36, 92, 138], seaHi: [255, 196, 120],
+    sand: [226, 188, 138], grass: [88, 138, 82], rock: [140, 120, 102], scrub: [70, 114, 70],
+    haze: [242, 192, 146], night: 0.16, stars: 0, ringGlow: [255, 180, 64],
   },
 };
 
-function ridgeLine(seed, baseY, amp, parallax, camYaw) {
-  const rng = makeRng(seed);
-  const pts = [];
-  const off = -camYaw * parallax * 900;
-  const bumps = [];
-  for (let i = 0; i < 7; i++) bumps.push({ c: rng(), w: 0.08 + rng() * 0.16, h: 0.4 + rng() * 0.6 });
-  for (let i = 0; i <= 48; i++) {
-    const f = i / 48;
-    const x = f * (VIEW_W + 240) - 120 + (off % 240);
-    let lift = 0;
-    for (const b of bumps) {
-      const d = Math.abs(f - b.c) / b.w;
-      if (d < 1) lift = Math.max(lift, b.h * (1 - d * d));
-    }
-    pts.push({ x, y: baseY - lift * amp, lift });
-  }
-  return pts;
+export function sunDirection(pal) {
+  const az = pal.sunAz || 0, el = pal.sunEl || 0.3;
+  return { x: Math.sin(az) * Math.cos(el), y: Math.sin(el) + 0.35, z: Math.cos(az) * Math.cos(el) };
 }
 
-// One shaded cumulus cluster: dark base, several offset puffs, lit top toward
-// the sun, bright rim. Puff offsets are seeded by position so clusters differ.
-function cloudCluster(ctx, pal, cx, cy, w, alpha, sunSide) {
-  const rng = makeRng(Math.floor(cx * 3 + cy * 7 + w) & 0xffff);
-  ctx.fillStyle = css(pal.cloudShade, alpha * 0.7);
-  ctx.beginPath(); ctx.ellipse(cx, cy + w * 0.08, w * 0.95, w * 0.16, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = css(pal.cloud, alpha);
-  const puffs = 5;
-  for (let i = 0; i < puffs; i++) {
-    const f = i / (puffs - 1);
-    const px = cx + (f - 0.5) * w * 1.35 + (rng() - 0.5) * w * 0.14;
-    const py = cy - Math.sin(f * Math.PI) * w * 0.09 + (rng() - 0.5) * w * 0.05;
-    const pw = w * (0.34 + Math.sin(f * Math.PI) * 0.3 + rng() * 0.08);
-    ctx.beginPath(); ctx.ellipse(px, py, pw, pw * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+function horizonY(cam) {
+  const f = (VIEW_H / 2) / Math.tan(cam.fov / 2);
+  return VIEW_H / 2 - Math.tan(-cam.pitch) * f;
+}
+
+function ridgeBand(ctx, pal, cam, seed, baseOff, amp, col, snow) {
+  const hy = horizonY(cam);
+  const rng = makeRng(seed);
+  const off = -cam.yaw * 260;
+  ctx.fillStyle = css(col);
+  ctx.beginPath();
+  ctx.moveTo(-40, hy + 4);
+  const peaks = [];
+  for (let x = -40; x <= VIEW_W + 40; x += 46) {
+    const n = Math.sin((x + off) * 0.004 + seed) * 0.5 + Math.sin((x + off) * 0.011 + seed * 2) * 0.3
+      + rng() * 0.22;
+    const y = hy - baseOff - Math.max(0, n) * amp;
+    peaks.push([x, y]);
+    ctx.lineTo(x, y);
   }
-  ctx.fillStyle = css(mixColor(pal.cloud, [255, 255, 255], 0.35), alpha * 0.75);
-  ctx.beginPath(); ctx.ellipse(cx + w * 0.16 * sunSide, cy - w * 0.11, w * 0.42, w * 0.08, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.lineTo(VIEW_W + 40, hy + 4);
+  ctx.closePath();
+  ctx.fill();
+  if (snow) {
+    ctx.fillStyle = 'rgba(248,251,255,0.92)';
+    for (const [x, y] of peaks) {
+      if (hy - y > amp * 0.62) {
+        ctx.beginPath();
+        ctx.moveTo(x - 13, y + 10); ctx.lineTo(x, y - 1); ctx.lineTo(x + 13, y + 10);
+        ctx.lineTo(x + 5, y + 6); ctx.lineTo(x, y + 10); ctx.lineTo(x - 5, y + 6);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+  }
+}
+
+function cloudCluster(ctx, pal, cx, cy, w, alpha, lit) {
+  const puffs = [[0, 0, 0.42], [-0.3, 0.05, 0.3], [0.32, 0.04, 0.32], [-0.13, -0.09, 0.28], [0.15, -0.08, 0.25], [-0.44, 0.09, 0.2], [0.46, 0.08, 0.21]];
+  ctx.fillStyle = css(pal.cloudShade, alpha * 0.8);
+  for (const [fx, fy, fr] of puffs) {
+    ctx.beginPath();
+    ctx.ellipse(cx + fx * w, cy + fy * w * 0.24 + w * 0.03, fr * w, fr * w * 0.24, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = css(pal.cloud, alpha);
+  for (const [fx, fy, fr] of puffs) {
+    ctx.beginPath();
+    ctx.ellipse(cx + fx * w, cy + fy * w * 0.24, fr * w * 0.95, fr * w * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (lit) {
+    ctx.fillStyle = css(pal.sun, alpha * 0.35);
+    ctx.beginPath();
+    ctx.ellipse(cx - w * 0.1, cy - w * 0.045, w * 0.3, w * 0.07, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 export function drawSky(ctx, cam, pal, t, opts = {}) {
-  // Geometric horizon: project a point at sea level 6800 m ahead through the
-  // same pitch rotation the terrain uses, so sky and sea always meet.
-  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-  const horizonY = VIEW_H / 2 - ((-cam.y * cp - 6800 * sp) / (-cam.y * sp + 6800 * cp)) * 693;
-  const grad = ctx.createLinearGradient(0, 0, 0, horizonY + 60);
+  const hy = horizonY(cam);
+  const grad = ctx.createLinearGradient(0, 0, 0, Math.max(60, hy + 30));
   grad.addColorStop(0, css(pal.skyTop));
   grad.addColorStop(0.55, css(pal.skyMid));
   grad.addColorStop(1, css(pal.horizon));
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
-  if (pal.stars > 0) {
-    const rng = makeRng(777);
-    ctx.fillStyle = 'rgba(235,242,255,0.9)';
-    for (let i = 0; i < 130; i++) {
-      const x = rng() * VIEW_W, y = rng() * horizonY * 0.8;
-      ctx.globalAlpha = (0.35 + rng() * 0.65) * pal.stars;
-      ctx.fillRect(x, y, rng() < 0.12 ? 2.4 : 1.4, 1.4);
-    }
-    ctx.globalAlpha = 1;
+  // Sun disc + glow, placed by palette azimuth against the camera yaw.
+  const f = (VIEW_H / 2) / Math.tan(cam.fov / 2);
+  let sunYaw = (pal.sunAz || 0) - cam.yaw;
+  while (sunYaw > Math.PI) sunYaw -= Math.PI * 2;
+  while (sunYaw < -Math.PI) sunYaw += Math.PI * 2;
+  const sx = VIEW_W / 2 + Math.tan(sunYaw) * f;
+  const sy = hy - Math.tan(pal.sunEl || 0.3) * f * 0.62;
+  if (sx > -240 && sx < VIEW_W + 240) {
+    const glow = ctx.createRadialGradient(sx, sy, 4, sx, sy, 300);
+    glow.addColorStop(0, css(pal.sun, 0.85));
+    glow.addColorStop(0.25, css(pal.sun, 0.32));
+    glow.addColorStop(1, css(pal.sun, 0));
+    ctx.fillStyle = glow;
+    ctx.fillRect(sx - 300, sy - 300, 600, 600);
+    ctx.fillStyle = css([255, 250, 230], 0.95);
+    ctx.beginPath(); ctx.arc(sx, sy, 17, 0, Math.PI * 2); ctx.fill();
   }
 
-  // Sun or moon disc with glow, placed by palette azimuth/elevation against camera yaw.
-  const sunX = VIEW_W / 2 + (pal.sunAz - cam.yaw) * 620;
-  const sunY = horizonY - pal.sunEl * 340 - cam.pitch * 300;
-  const glow = ctx.createRadialGradient(sunX, sunY, 4, sunX, sunY, 280);
-  glow.addColorStop(0, css(pal.sun, 0.85));
-  glow.addColorStop(0.25, css(pal.sun, 0.32));
-  glow.addColorStop(1, css(pal.sun, 0));
-  ctx.fillStyle = glow;
-  ctx.fillRect(sunX - 300, sunY - 300, 600, 600);
-  ctx.fillStyle = css(pal.sun);
-  ctx.beginPath(); ctx.arc(sunX, sunY, pal.night > 0.9 ? 26 : 34, 0, Math.PI * 2); ctx.fill();
-  if (pal.night > 0.9) {
-    ctx.fillStyle = css(pal.skyTop, 0.38);
-    ctx.beginPath(); ctx.arc(sunX + 9, sunY - 4, 19, 0, Math.PI * 2); ctx.fill();
-  }
-  const sunSide = pal.sunAz - cam.yaw >= 0 ? 1 : -1;
-
-  // Two parallax ridge silhouettes with snow on the high bumps.
-  for (const [seed, base, amp, par, col] of [
-    [31, horizonY + 4, 46, 0.14, pal.ridgeFar],
-    [57, horizonY + 18, 64, 0.3, pal.ridgeNear],
-  ]) {
-    const pts = ridgeLine(seed, base, amp, par, cam.yaw);
-    ctx.fillStyle = css(col);
-    ctx.beginPath();
-    ctx.moveTo(-140, horizonY + 90);
-    for (const p of pts) ctx.lineTo(p.x, p.y);
-    ctx.lineTo(VIEW_W + 140, horizonY + 90);
-    ctx.closePath(); ctx.fill();
-    // Snow caps: white stroke along the crest where the lift is high.
-    ctx.strokeStyle = css(mixColor([245, 248, 252], pal.haze, 0.25), 0.9);
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    let pen = false;
-    for (const p of pts) {
-      if (p.lift > 0.62) {
-        if (!pen) { ctx.moveTo(p.x, p.y + 1); pen = true; } else ctx.lineTo(p.x, p.y + 1);
-      } else pen = false;
-    }
-    ctx.stroke();
-  }
-
-  // Cloud layer 1: high cirrus streaks, slow parallax.
-  const cirrus = makeRng(913);
-  ctx.fillStyle = css(pal.cloud, 0.28);
-  for (let i = 0; i < 9; i++) {
-    const cx = ((cirrus() * 1.3 - 0.15) * VIEW_W - cam.yaw * 120 + t * 1.2) % (VIEW_W + 400);
-    const cy = 16 + cirrus() * horizonY * 0.22;
-    const w = 130 + cirrus() * 190;
-    ctx.beginPath(); ctx.ellipse(cx < -200 ? cx + VIEW_W + 400 : cx, cy, w, w * 0.045, 0, 0, Math.PI * 2); ctx.fill();
-  }
-  // Cloud layer 2: mid cumulus clusters, shaded, drifting with time and yaw.
-  const rng = makeRng(4242);
-  const clouds = [];
-  for (let i = 0; i < 16; i++) {
-    clouds.push({ x: rng() * 1.3 - 0.15, y: rng() * 0.5, s: 46 + rng() * 92, d: 0.35 + rng() * 0.65 });
-  }
-  for (const c of clouds) {
-    const cx = ((c.x * VIEW_W - cam.yaw * 260 * c.d + t * 3 * c.d) % (VIEW_W + 360) + VIEW_W + 360) % (VIEW_W + 360) - 180;
-    const cy = 30 + c.y * horizonY * 0.72;
-    cloudCluster(ctx, pal, cx, cy, c.s * (opts.storm ? 1.7 : 1), opts.storm ? 0.8 : 0.66, sunSide);
-  }
-  // Cloud layer 3: low scud, larger and darker, fast parallax near the horizon.
-  const scud = makeRng(5150);
-  for (let i = 0; i < 7; i++) {
-    const sx = scud() * 1.3 - 0.15, sy = scud(), ss = 90 + scud() * 130;
-    const cx = ((sx * VIEW_W - cam.yaw * 420 + t * 7) % (VIEW_W + 480) + VIEW_W + 480) % (VIEW_W + 480) - 240;
-    const cy = horizonY * (0.62 + sy * 0.3);
-    cloudCluster(ctx, pal, cx, cy, ss, opts.storm ? 0.85 : 0.3, sunSide);
-  }
-
+  // Three cloud layers: far wisps, mid cumulus, near scud (storm: dark mass).
+  const drift = (t * 3) % 1600;
+  cloudCluster(ctx, pal, 240 - cam.yaw * 120, hy * 0.3, 300, 0.55, true);
+  cloudCluster(ctx, pal, 880 - cam.yaw * 120, hy * 0.22, 360, 0.5, true);
+  cloudCluster(ctx, pal, ((420 + drift) % 1600) - 160 - cam.yaw * 200, hy * 0.46, 380, 0.82, true);
+  cloudCluster(ctx, pal, ((1150 + drift * 1.4) % 1700) - 200 - cam.yaw * 200, hy * 0.38, 420, 0.78, true);
   if (opts.storm) {
-    // Sunlit break on the left: a bright patch where the deck tears open.
-    const breakX = VIEW_W * 0.18 - cam.yaw * 160;
-    const breakGlow = ctx.createRadialGradient(breakX, horizonY - 120, 10, breakX, horizonY - 120, 300);
-    breakGlow.addColorStop(0, 'rgba(255,240,200,0.4)');
-    breakGlow.addColorStop(1, 'rgba(255,240,200,0)');
-    ctx.fillStyle = breakGlow;
-    ctx.fillRect(breakX - 320, horizonY - 440, 640, 640);
-    // Rain shafts: slanted translucent curtains under the storm wall.
-    ctx.fillStyle = 'rgba(170,195,220,0.16)';
-    for (const [rx, rw] of [[0.58, 150], [0.72, 200], [0.86, 130]]) {
-      const x0 = VIEW_W * rx - cam.yaw * 200;
-      ctx.beginPath();
-      ctx.moveTo(x0, horizonY - 190);
-      ctx.lineTo(x0 + rw, horizonY - 190);
-      ctx.lineTo(x0 + rw - 60, horizonY + 30);
-      ctx.lineTo(x0 - 60, horizonY + 30);
-      ctx.closePath(); ctx.fill();
-    }
-    // Lightning: a frozen bolt plus a broad flash that lights the deck.
-    const flash = 0.5 + 0.5 * Math.sin(t * 2.1);
-    ctx.fillStyle = `rgba(210,225,255,${0.10 + flash * 0.10})`;
-    ctx.fillRect(0, 0, VIEW_W, horizonY + 40);
-    const bx = VIEW_W * 0.68 - cam.yaw * 200;
-    ctx.strokeStyle = 'rgba(255,255,255,0.98)';
-    ctx.lineWidth = 3;
-    ctx.shadowColor = 'rgba(190,215,255,0.9)';
-    ctx.shadowBlur = 18;
-    ctx.beginPath();
-    let lx = bx, ly = 40;
-    ctx.moveTo(lx, ly);
-    const boltRng = makeRng(99);
-    while (ly < horizonY - 30) {
-      lx += (boltRng() - 0.5) * 46; ly += 34 + boltRng() * 30;
-      ctx.lineTo(lx, ly);
-    }
-    ctx.stroke();
-    ctx.shadowBlur = 0;
+    cloudCluster(ctx, pal, 640 - cam.yaw * 260, hy * 0.14, 760, 0.9, false);
+    cloudCluster(ctx, pal, 180 - cam.yaw * 260, hy * 0.27, 520, 0.85, false);
+  } else {
+    cloudCluster(ctx, pal, 660 - cam.yaw * 320, hy * 0.6, 430, 0.5, true);
   }
-  return horizonY;
-}
 
-export function sunDirection(pal) {
-  // Light vector in world space (x east, y up, z along course), used for face shading.
-  return {
-    x: Math.sin(pal.sunAz) * Math.cos(pal.sunEl),
-    y: Math.sin(pal.sunEl) + 0.25,
-    z: Math.cos(pal.sunAz) * Math.cos(pal.sunEl) * 0.4,
-  };
+  // Snow-capped ridge silhouettes, far then near.
+  ridgeBand(ctx, pal, cam, 7, 6, 74, pal.ridgeFar, true);
+  ridgeBand(ctx, pal, cam, 13, 0, 44, pal.ridgeNear, false);
+
+  // Haze band hugging the horizon.
+  const hz = ctx.createLinearGradient(0, hy - 46, 0, hy + 26);
+  hz.addColorStop(0, css(pal.haze, 0));
+  hz.addColorStop(0.72, css(pal.haze, 0.5));
+  hz.addColorStop(1, css(pal.haze, 0.12));
+  ctx.fillStyle = hz;
+  ctx.fillRect(0, hy - 46, VIEW_W, 72);
 }
 
 export { mixColor };

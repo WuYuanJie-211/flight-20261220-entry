@@ -1,19 +1,15 @@
-// GALE COAST: CROSSWIND MAIL — multi-part bush plane: shaded polygon model
-// with wing struts, tundra gear, cabin windows, nav lights, deflecting flaps
-// and ailerons, a mail cargo pod, prop disc, contrails and ground shadow.
+// GALE COAST: CROSSWIND COURIER — bush-plane model for the rear-chase hero
+// shot: high wing, tundra gear, cargo pod, nav lights, flaps, prop disc.
 
 import { projectPoint, css, shadeColor, mixColor, hazeMix } from './project.js';
 import { sunDirection } from './sky.js';
 
-// Local model space: x right wing, y up, z forward. Wingspan 15.2 m, length
-// 11 m. Faces carry a base livery colour; shading comes from the face normal
-// against the palette sun. `dyn` faces (flaps, ailerons) are rebuilt per frame
-// from the control state.
+// Local space: x right wing, y up, z forward. Wingspan 15.2 m, length 11 m.
 function buildFaces(livery, dyn) {
   const F = [];
   const quad = (a, b, c, d, col) => F.push({ pts: [a, b, c, d], col });
   const tri = (a, b, c, col) => F.push({ pts: [a, b, c], col });
-  // Fuselage: cowling, cabin block, tail cone (each a 4-sided prism segment).
+  // Fuselage prism segments.
   const seg = (z0, z1, w0, w1, h0, h1, colTop, colSide) => {
     quad([-w0, h0, z0], [w0, h0, z0], [w1, h1, z1], [-w1, h1, z1], colTop);
     quad([w0, h0, z0], [w0, -h0, z0], [w1, -h1, z1], [w1, h1, z1], colSide);
@@ -28,14 +24,14 @@ function buildFaces(livery, dyn) {
   quad([0.42, 0.3, 5.2], [0.62, 0.12, 4.2], [0.62, -0.3, 4.2], [0.42, -0.3, 5.2], livery.frame || livery.side);
   quad([-0.42, 0.3, 5.2], [-0.42, -0.3, 5.2], [-0.62, -0.3, 4.2], [-0.62, 0.12, 4.2], livery.frame || livery.side);
   quad([0.55, -0.55, 3.4], [0.75, -0.7, 2.9], [0.75, -0.85, 2.9], [0.55, -0.72, 3.4], livery.frame || livery.side);
-  // Cheatline: a cream band along each fuselage side.
+  // Cheatline bands.
   const cheat = livery.cheat || livery.side;
   const stripe = (sign) => {
     quad([1.06 * sign, 0.3, 2.6], [1.06 * sign, -0.12, 2.6], [1.14 * sign, -0.12, -0.8], [1.14 * sign, 0.3, -0.8], cheat);
     quad([1.14 * sign, 0.3, -0.8], [1.14 * sign, -0.12, -0.8], [0.57 * sign, -0.05, -3.8], [0.57 * sign, 0.2, -3.8], cheat);
   };
   stripe(1); stripe(-1);
-  // Cabin windows: four dark panes per side above the cheatline.
+  // Cabin windows.
   const win = (sign) => {
     for (let i = 0; i < 4; i++) {
       const z0 = 2.1 - i * 0.72, z1 = z0 - 0.52;
@@ -44,7 +40,7 @@ function buildFaces(livery, dyn) {
     }
   };
   win(1); win(-1);
-  // Canopy glass: a raised bubble on a dark frame, with a centre post.
+  // Canopy glass.
   const frame = livery.frame || livery.side;
   quad([-0.72, 1.24, 2.45], [0.72, 1.24, 2.45], [0.64, 0.95, 0.3], [-0.64, 0.95, 0.3], frame);
   quad([-0.64, 1.32, 2.35], [0.64, 1.32, 2.35], [0.56, 1.02, 0.4], [-0.56, 1.02, 0.4], livery.glass);
@@ -52,7 +48,7 @@ function buildFaces(livery, dyn) {
   quad([-0.64, 1.32, 2.35], [-0.56, 1.02, 0.4], [-0.6, 0.44, 0.4], [-0.72, 0.6, 1.4], livery.glass);
   quad([-0.64, 1.32, 2.35], [0.64, 1.32, 2.35], [0.68, 0.62, 2.55], [-0.68, 0.62, 2.55], livery.glass);
   quad([-0.05, 1.34, 2.36], [0.05, 1.34, 2.36], [0.05, 1.04, 0.4], [-0.05, 1.04, 0.4], frame);
-  // High wing with dihedral: root on the cabin roof, accent tips, panel lines.
+  // High wing with dihedral.
   const wing = (sign) => {
     const root = [0.85 * sign, 1.08, 1.95], tip = [7.6 * sign, 2.0, 1.25];
     const rootB = [0.85 * sign, 1.08, -1.55], tipB = [7.6 * sign, 2.0, -1.35];
@@ -68,7 +64,7 @@ function buildFaces(livery, dyn) {
       const lz0 = 1.95 + (1.25 - 1.95) * f, lz1 = -1.55 + (-1.35 + 1.55) * f;
       quad([lx - 0.05 * sign, ly, lz0], [lx + 0.05 * sign, ly, lz0], [lx + 0.05 * sign, ly, lz1], [lx - 0.05 * sign, ly, lz1], frame);
     }
-    // Flap (inboard) deflects down with flapsDeg; aileron (outboard) opposes roll.
+    // Flap and aileron deflection.
     const flapRad = ((dyn.flapsDeg || 0) * Math.PI) / 180;
     const fDrop = Math.sin(flapRad) * 0.85, fBack = (1 - Math.cos(flapRad)) * 0.85;
     quad([1.0 * sign, 1.0, -1.5], [3.4 * sign, 1.32, -1.45],
@@ -82,7 +78,7 @@ function buildFaces(livery, dyn) {
     quad([0.95 * sign, -0.55, 0.62], [3.6 * sign, 1.3, 0.82], [3.6 * sign, 1.18, 0.82], [0.95 * sign, -0.68, 0.62], frame);
   };
   wing(1); wing(-1);
-  // Tundra gear: legs, axle fairings and big tyres; tailwheel at the back.
+  // Tundra gear and tailwheel.
   const gear = (sign) => {
     quad([0.7 * sign, -0.85, 1.5], [1.25 * sign, -2.05, 1.6], [1.25 * sign, -2.05, 1.25], [0.7 * sign, -0.85, 1.15], frame);
     quad([0.7 * sign, -0.85, 0.2], [1.25 * sign, -2.05, 1.25], [1.25 * sign, -2.05, 1.6], [0.7 * sign, -0.85, 0.55], frame);
@@ -93,16 +89,16 @@ function buildFaces(livery, dyn) {
   };
   gear(1); gear(-1);
   quad([-0.16, -0.5, -5.2], [0.16, -0.5, -5.2], [0.16, -0.85, -5.5], [-0.16, -0.85, -5.5], frame);
-  // Mail cargo pod under the fuselage, accent stripe along its side.
+  // Mail cargo pod.
   quad([0.62, -0.95, 2.2], [0.62, -1.3, 2.2], [0.5, -1.3, -2.4], [0.5, -0.95, -2.4], livery.accent);
   quad([-0.62, -0.95, 2.2], [-0.5, -0.95, -2.4], [-0.5, -1.3, -2.4], [-0.62, -1.3, 2.2], livery.accent);
   quad([-0.62, -1.3, 2.2], [0.62, -1.3, 2.2], [0.5, -1.3, -2.4], [-0.5, -1.3, -2.4], livery.under);
   quad([-0.62, -0.95, 2.2], [0.62, -0.95, 2.2], [0.62, -1.3, 2.2], [-0.62, -1.3, 2.2], livery.accent);
   quad([0.63, -1.08, 2.2], [0.63, -1.2, 2.2], [0.51, -1.2, -2.4], [0.51, -1.08, -2.4], cheat);
   quad([-0.63, -1.08, 2.2], [-0.51, -1.08, -2.4], [-0.51, -1.2, -2.4], [-0.63, -1.2, 2.2], cheat);
-  // Tailplane and fin with rudder stripe.
-  quad([-2.9, 0.5, -4.5], [2.9, 0.5, -4.5], [2.9, 0.5, -5.9], [-2.9, 0.5, -5.9], livery.wing);
-  quad([-2.9, 0.36, -4.5], [-2.9, 0.36, -5.9], [2.9, 0.36, -5.9], [2.9, 0.36, -4.5], livery.under);
+  // Tailplane and fin.
+  quad([-2.45, 0.5, -4.5], [2.45, 0.5, -4.5], [2.45, 0.5, -5.9], [-2.45, 0.5, -5.9], livery.wing);
+  quad([-2.45, 0.36, -4.5], [-2.45, 0.36, -5.9], [2.45, 0.36, -5.9], [2.45, 0.36, -4.5], livery.under);
   tri([0, 0.4, -4.1], [0, 2.6, -5.3], [0, 0.4, -5.9], livery.accent);
   tri([0, 0.4, -5.9], [0, 2.6, -5.3], [0, 0.4, -4.1], livery.accent);
   quad([-0.04, 1.5, -4.75], [0.04, 1.5, -4.75], [0.04, 2.05, -5.15], [-0.04, 2.05, -5.15], cheat);
@@ -116,13 +112,18 @@ function buildFaces(livery, dyn) {
 function clampNum(v, lo, hi) { return v < lo ? lo : v > hi ? hi : v; }
 
 export const LIVERIES = {
-  // Player: deep navy fuselage, cream cheatline and leading edges, orange tips and tail.
+  // Player livery.
   player: {
-    top: [34, 80, 142], side: [30, 74, 134], wing: [38, 86, 150],
-    under: [28, 56, 98], accent: [255, 122, 26], glass: [154, 216, 255],
-    cheat: [244, 228, 193], spinner: [244, 228, 193], frame: [16, 42, 78],
+    top: [52, 108, 182], side: [44, 98, 168], wing: [58, 116, 192],
+    under: [34, 68, 116], accent: [255, 122, 26], glass: [170, 226, 255],
+    cheat: [248, 234, 200], spinner: [248, 234, 200], frame: [20, 50, 92],
   },
-  // Named rivals carry signature colours so the tags have a plane to point at.
+  'VEX HOLT': {
+    top: [52, 56, 66], side: [44, 48, 58], wing: [60, 64, 76],
+    under: [28, 30, 38], accent: [232, 44, 44], glass: [154, 216, 255],
+    cheat: [232, 44, 44], spinner: [232, 44, 44], frame: [20, 22, 28],
+  },
+  // Rival signature colours.
   'JUN PARK': {
     top: [210, 59, 59], side: [210, 59, 59], wing: [210, 59, 59],
     under: [120, 30, 30], accent: [244, 228, 193], glass: [154, 216, 255],
@@ -159,7 +160,7 @@ export function liveryFor(name) {
 
 function rotatePoint(pt, yaw, pitch, roll) {
   let [x, y, z] = pt;
-  // Roll (right bank drops the right wing), pitch (nose up lifts +z), yaw (toward +x).
+  // Roll, pitch, yaw.
   const cr = Math.cos(roll), sr = Math.sin(roll);
   [x, y] = [x * cr + y * sr, -x * sr + y * cr];
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
@@ -209,7 +210,7 @@ export function drawPlane(ctx, cam, pal, body, livery, opts = {}) {
       ctx.beginPath(); ctx.ellipse(p0.x + 4, p0.y + 2, Math.max(2, p0.scale * 0.5), Math.max(1, p0.scale * 0.16), -0.4, 0, Math.PI * 2); ctx.fill();
     }
   }
-  // Nav lights: red port, green starboard, white tail strobe (blinks with t).
+  // Nav lights and tail strobe.
   const t = opts.t || 0;
   const lightAt = (lx, ly, lz, color, rMul = 1) => {
     const r = rotatePoint([lx * scale, ly * scale, lz * scale], body.yaw, body.pitch, body.roll);
@@ -224,7 +225,7 @@ export function drawPlane(ctx, cam, pal, body, livery, opts = {}) {
   lightAt(-7.6, 2.0, 0.6, 'rgba(255,70,60,0.95)');
   lightAt(7.6, 2.0, 0.6, 'rgba(80,255,140,0.95)');
   if ((t * 1.3) % 1 < 0.35) lightAt(0, 0.6, -5.9, 'rgba(255,255,255,0.95)', 1.2);
-  // Landing light cone (touchdown scene): a lit wedge from the nose to the ground.
+  // Landing light cone.
   if (opts.landingLight) {
     const nr = rotatePoint([0, -0.2 * scale, 5.2 * scale], body.yaw, body.pitch, body.roll);
     const noseP = projectPoint(cam, body.x + nr[0], body.y + nr[1], body.z + nr[2]);
@@ -273,7 +274,7 @@ export function drawGroundShadow(ctx, cam, world, body) {
   const w = (9 + alt * 0.06) * p.scale;
   ctx.fillStyle = `rgba(10,16,24,${Math.max(0.08, 0.3 - alt * 0.0012)})`;
   ctx.beginPath(); ctx.ellipse(p.x, p.y, w, w * 0.28, 0, 0, Math.PI * 2); ctx.fill();
-  // Wing bar so the shadow reads as an aircraft, not a blob.
+  // Wing bar in the shadow.
   ctx.beginPath(); ctx.ellipse(p.x, p.y, w * 1.25, w * 0.09, 0, 0, Math.PI * 2); ctx.fill();
 }
 

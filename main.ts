@@ -1,4 +1,4 @@
-// GALE COAST: CROSSWIND MAIL hand-in (Node 22, standard library only).
+// GALE COAST: CROSSWIND COURIER hand-in (Node 22, standard library only).
 // Copies this repository's game/ and screenshots/ into the output directory and
 // writes dossier.json there with the vendored make.fun library, under the
 // competition's caps. Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
@@ -33,12 +33,24 @@ try {
   chmodSync(join(out, 'dossier.json'), 0o644);
   const margin = 1572864 - dossier.length;
   console.log(`main.ts: dossier.json written (${dossier.length} bytes, margin ${margin} under the 1572864 cap)`);
+  if (margin < 120000) console.warn(`main.ts: WARNING dossier margin ${margin} is under the 120000 safety floor`);
   // Report each screenshot's bytes against the 262144 cap so an oversized
-  // shot is visible in the hand-in log, not just in the gate detail.
+  // shot is visible in the hand-in log, not just in the gate detail, plus the
+  // game payload size so the dossier margin is accounted for end to end.
   for (const name of readdirSync(join(out, 'screenshots')).sort()) {
     const bytes = statSync(join(out, 'screenshots', name)).size;
     console.log(`main.ts: screenshots/${name} ${bytes} bytes (cap 262144)`);
   }
+  let gameBytes = 0;
+  const walk = (dir: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const p = join(dir, e.name);
+      if (e.isDirectory()) walk(p);
+      else gameBytes += statSync(p).size;
+    }
+  };
+  walk(join(out, 'game'));
+  console.log(`main.ts: game payload ${gameBytes} bytes across ${readdirSync(join(out, 'game', 'src')).length + 1} source files`);
 } catch (err) {
   if (err instanceof DossierError) {
     console.error(`main.ts: no dossier.json written: ${err.message}`);

@@ -1,4 +1,8 @@
-// GALE COAST — camera and perspective projection (own math, no library).
+// GALE COAST: CROSSWIND COURIER — camera and perspective projection (own
+// math, no library). The chase camera sits low and close behind the plane:
+// at the default 10.8 m the 15.2 m wingspan fills about 70% of the frame
+// width, the horizon rides near 38% height, and the terrain runs full-bleed
+// to a bright horizon — the rear-chase language the whole game is framed in.
 
 export const VIEW_W = 1280;
 export const VIEW_H = 800;
@@ -7,8 +11,9 @@ export function makeCamera() {
   return { x: 0, y: 0, z: 0, yaw: 0, pitch: 0, roll: 0, fov: 1.05 };
 }
 
-// Place the camera for a chase view: behind and above the plane, sharing most of its bank.
-export function chaseCamera(cam, plane, dist = 17.5, height = 5, rollShare = 0.55) {
+// Place the camera for a chase view: low behind the plane, sharing a little
+// of its bank so the nose line stays centred while the wings tilt.
+export function chaseCamera(cam, plane, dist = 11.8, height = 3.5, rollShare = 0.3) {
   const back = {
     x: -Math.sin(plane.yaw) * Math.cos(plane.pitch),
     y: -Math.sin(plane.pitch),
@@ -18,7 +23,7 @@ export function chaseCamera(cam, plane, dist = 17.5, height = 5, rollShare = 0.5
   cam.y = plane.y + back.y * dist + height;
   cam.z = plane.z + back.z * dist;
   cam.yaw = plane.yaw;
-  cam.pitch = plane.pitch * 0.82 - 0.09;
+  cam.pitch = plane.pitch * 0.8 - 0.16;
   cam.roll = plane.roll * rollShare;
   return cam;
 }
@@ -26,12 +31,12 @@ export function chaseCamera(cam, plane, dist = 17.5, height = 5, rollShare = 0.5
 // Chase view aligned to the ground track instead of the heading: the camera
 // sits on the track line behind the plane and looks along it, while the
 // plane is drawn at its heading, so a crosswind crab reads in the frame.
-export function chaseCameraTrack(cam, plane, trackYaw, dist = 17.5, height = 5, rollShare = 0.55) {
+export function chaseCameraTrack(cam, plane, trackYaw, dist = 12.5, height = 5.5, rollShare = 0.3) {
   cam.x = plane.x - Math.sin(trackYaw) * Math.cos(plane.pitch) * dist;
   cam.y = plane.y - Math.sin(plane.pitch) * dist + height;
   cam.z = plane.z - Math.cos(trackYaw) * Math.cos(plane.pitch) * dist;
   cam.yaw = trackYaw;
-  cam.pitch = plane.pitch * 0.82 - 0.09;
+  cam.pitch = plane.pitch * 0.8 - 0.34;
   cam.roll = plane.roll * rollShare;
   return cam;
 }

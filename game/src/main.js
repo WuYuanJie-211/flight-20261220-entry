@@ -1,6 +1,7 @@
-// GALE COAST: CROSSWIND MAIL — entry point: shot states for the dossier, live play, input, test hooks.
+// GALE COAST: CROSSWIND COURIER — entry point: shot states for the dossier,
+// live play, input (steer, throttle, flaps, sack drop, cockpit), test hooks.
 
-import { newRun, stepRun, autopilotInput, runToBeat, settleRun, chainLine, livePos, rivalGap, STEP } from './engine.js';
+import { newRun, stepRun, autopilotInput, runToBeat, settleRun, chainLine, livePos, rivalGap, approachState, STEP } from './engine.js';
 import { renderBeat, renderPlay, renderMenu, renderDebrief } from './scenes.js';
 
 const canvas = document.getElementById('game');
@@ -22,6 +23,7 @@ let autopilot = false;
 let flapMode = null; // null = auto schedule; F cycles 0 / 10 / 20 / auto
 let accumulator = 0;
 let lastStamp = 0;
+let lastAnnouncedEvent = '';
 
 function announce(text) {
   if (statusEl) statusEl.textContent = text;
@@ -33,7 +35,7 @@ function startRun() {
   view = 'chase';
   paused = false;
   accumulator = 0;
-  announce('Mail shift started. Crab the crosswind, thread 64 rings, drop the mail.');
+  announce('Mail shift started. Thread 64 rings, drop 8 sacks on the bullseyes, land on the PAPI.');
 }
 
 function currentInput() {
@@ -49,7 +51,8 @@ function currentInput() {
     roll = Math.max(-1, Math.min(1, (mouse.x - 640) / 320));
     pitch = Math.max(-1, Math.min(1, (400 - mouse.y) / 280));
   }
-  return { pitch, roll, throttle, flapOverride: flapMode };
+  const drop = keys.has('x') || keys.has(' ');
+  return { pitch, roll, throttle, flapOverride: flapMode, drop };
 }
 
 function frame(stamp) {
@@ -66,6 +69,10 @@ function frame(stamp) {
     while (accumulator >= STEP) {
       stepRun(run, currentInput());
       accumulator -= STEP;
+      if (run.lastEvent && run.lastEvent !== lastAnnouncedEvent) {
+        lastAnnouncedEvent = run.lastEvent;
+        announce(run.lastEvent);
+      }
       if (run.phase !== 'flying') {
         mode = 'settled';
         const s = settleRun(run);
@@ -90,6 +97,11 @@ window.addEventListener('keydown', (e) => {
   } else if (mode === 'flying' && k === 'p') {
     paused = !paused;
     announce(paused ? 'Paused.' : 'Resumed.');
+  } else if (mode === 'flying' && k === 'f') {
+    flapMode = flapMode === null ? 0 : flapMode === 0 ? 10 : flapMode === 10 ? 20 : null;
+    announce(flapMode === null ? 'Flaps auto.' : `Flaps ${flapMode} degrees.`);
+  } else if (mode === 'flying' && k === 'x') {
+    announce('Sack away.');
   } else if (mode === 'settled' && k === 'r') startRun();
   else if (mode === 'settled' && k === 'n') {
     seed = (seed * 31 + 7) % 100000;
@@ -120,6 +132,12 @@ window.__gale = {
   setAutopilot: (v) => { autopilot = !!v; },
   toggleCockpit: () => { view = view === 'cockpit' ? 'chase' : 'cockpit'; },
   setFlaps: (v) => { flapMode = v; },
+  dropSack: () => {
+    if (mode === 'menu') startRun();
+    stepRun(run, { pitch: 0, roll: 0, throttle: 0, drop: true });
+    renderPlay(ctx, run, view);
+    return window.__gale.state();
+  },
   fastForward: (seconds) => {
     if (mode === 'menu') startRun();
     const steps = Math.round(seconds / STEP);
@@ -147,7 +165,18 @@ window.__gale = {
       plane: { x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, roll: p.roll, speed: p.speed },
       nextRing: ring ? { x: ring.x, y: ring.y, z: ring.z, index: ring.index } : null,
       ringsPassed: run.ringsPassed,
-      score: run.ringScore,
+      score: run.ringScore + (run.dropScore || 0),
+      ringScore: run.ringScore,
+      dropScore: run.dropScore || 0,
+      drops: run.drops,
+      sacksLeft: run.sacksLeft,
+      sacksAirborne: run.sacks.length,
+      inThermal: run.inThermal,
+      thermalLift: run.thermalLift,
+      inSquall: run.inSquall,
+      slipstream: run.slipstream,
+      ccip: run.ccip,
+      approach: approachState(run),
       fuel: run.fuel,
       mailLb: Math.round(run.mailKg * 2.2046),
       flapsDeg: Math.round(run.flapsDeg),

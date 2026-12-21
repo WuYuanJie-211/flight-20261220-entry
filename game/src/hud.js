@@ -1,19 +1,20 @@
-// GALE COAST: CROSSWIND MAIL — stripped-down HUD: heading tape, frameless
-// speed/altitude ladders with amber readout pills, mission and wind pills, a
-// circular mini-radar, and a slim bottom strip with big ALT/SPD/HDG/SCORE.
-// Chrome stays under 14% of the frame; every number is read from engine state.
+// GALE COAST: CROSSWIND COURIER — edge-only HUD. Big SPD/ALT numerals on the
+// frame edges, a thin heading ribbon top-centre, one mission pill top-left,
+// XW/CRAB and climb readouts under the edge numerals, fuel + mail bars
+// bottom-left, score bottom-right, rival split chips at the rivals, and dual
+// nose/velocity pips at centre. No title block over the scene (a slim top
+// banner on the cover only), no bottom repeat strip, no side slabs, no
+// minimap. Every number is read from engine state.
 
 import { VIEW_W, VIEW_H, projectPoint } from './project.js';
-import { COURSE, courseCenterX } from './data.js';
 import { livePos, rivalGap, KG_TO_LB } from './engine.js';
 
-const INK = 'rgba(16,22,34,0.72)';
-const PAPER = '#f4f7fb';
-const AMBER = '#ffb040';
-const CYAN = '#7fe3ff';
-const NAVY = 'rgba(11,26,46,0.85)';
-const CREAM = '#f7e9c8';
-const ORANGE = '#ff7a1a';
+export const INK = 'rgba(10,20,36,0.66)';
+export const PAPER = '#f4f7fb';
+export const AMBER = '#ffb040';
+export const CYAN = '#7fe3ff';
+export const GREEN = '#5ee88a';
+const FONT = '"Arial Narrow", Arial, sans-serif';
 
 export function fmtInt(n) {
   return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -26,547 +27,209 @@ export function fmtTime(sec) {
 
 export function flightNumbers(run) {
   const p = run.plane;
+  const ring = run.world.rings[run.nextRing];
   return {
     altFt: Math.max(0, Math.round(p.y * 3.28)),
     spdKt: Math.round(p.speed * 1.94),
     hdg: Math.round(((p.yaw * 180) / Math.PI + 360) % 360),
-    score: run.ringScore,
+    score: run.ringScore + (run.dropScore || 0),
     climbFpm: Math.round((run.lastVy || 0) * 197),
     mailLb: Math.round(run.mailKg * KG_TO_LB),
+    deliveredLb: Math.round(run.mailDeliveredKg * KG_TO_LB),
+    ringNow: Math.min(run.nextRing + 1, run.world.rings.length),
+    ringDist: ring ? Math.max(0, Math.round(ring.z - p.z)) : 0,
+    dropsDone: run.world.dropZones.length - run.sacksLeft,
+    pos: livePos(run),
+    field: run.world.couriers.length + 1,
   };
 }
 
-function panel(ctx, x, y, w, h, alpha = 0.72) {
-  ctx.fillStyle = `rgba(11,26,46,${alpha})`;
-  ctx.strokeStyle = 'rgba(180,210,240,0.35)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill(); ctx.stroke();
+export function panel(ctx, x, y, w, h, alpha = 0.66) {
+  ctx.fillStyle = `rgba(10,20,36,${alpha})`;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 10); ctx.fill();
 }
 
-function headingTape(ctx, hdg, y) {
-  const w = 440, x = (VIEW_W - w) / 2, h = 40;
-  panel(ctx, x, y, w, h, 0.5);
+function textShadow(ctx, text, x, y, font, col, align = 'left') {
+  ctx.font = font;
+  ctx.textAlign = align;
+  ctx.fillStyle = 'rgba(6,12,24,0.55)';
+  ctx.fillText(text, x + 2, y + 2);
+  ctx.fillStyle = col;
+  ctx.fillText(text, x, y);
+}
+
+// Slim cover banner (≤13% of frame height): title, systems subtitle, and the
+// engine-true counts strip printed from the world array lengths.
+export function drawTitleBanner(ctx, run) {
+  const h = 100;
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, 'rgba(8,18,36,0.92)');
+  grad.addColorStop(1, 'rgba(8,18,36,0.55)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, VIEW_W, h);
+  ctx.fillStyle = '#ff7a1a';
+  ctx.fillRect(0, h, VIEW_W, 3);
+  textShadow(ctx, 'GALE COAST: CROSSWIND COURIER', 22, 42, `900 32px ${FONT}`, '#ffffff');
+  textShadow(ctx, 'Crosswind Crab Vectors · Bullseye Mail Drops · PAPI Graded Landings', 24, 72, `700 19px ${FONT}`, '#ffd9a8');
+  const w = run.world;
+  const counts = `${w.rings.length} RINGS · ${w.dropZones.length} DROP ZONES · ${w.landmarks.length} LANDMARKS · ${w.couriers.length + 1} COURIERS · ${w.shifts.length} SHIFTS`;
+  textShadow(ctx, counts, VIEW_W - 22, 40, `800 18px ${FONT}`, '#bfe0f4', 'right');
+  textShadow(ctx, 'THERMALS · SQUALLS · SLIPSTREAM · ILS', VIEW_W - 22, 70, `700 16px ${FONT}`, '#8fc4e8', 'right');
+}
+
+function headingRibbon(ctx, hdg, y) {
+  const w = 430, x = (VIEW_W - w) / 2;
+  panel(ctx, x, y, w, 34, 0.55);
   ctx.save();
-  ctx.beginPath(); ctx.rect(x + 4, y + 3, w - 8, h - 6); ctx.clip();
+  ctx.beginPath(); ctx.roundRect(x, y, w, 34, 10); ctx.clip();
+  ctx.font = `700 17px ${FONT}`;
   ctx.textAlign = 'center';
-  for (let v = Math.floor((hdg - 55) / 5) * 5; v <= hdg + 55; v += 5) {
-    const val = ((v % 360) + 360) % 360;
-    const px = x + w / 2 + (v - hdg) * 3.6;
-    const major = val % 30 === 0;
-    ctx.strokeStyle = major ? PAPER : 'rgba(220,232,245,0.55)';
-    ctx.lineWidth = major ? 2.4 : 1.2;
-    ctx.beginPath(); ctx.moveTo(px, y + h - 5); ctx.lineTo(px, y + h - (major ? 16 : 11)); ctx.stroke();
-    if (major) {
-      const label = val === 0 ? 'N' : val === 90 ? 'E' : val === 180 ? 'S' : val === 270 ? 'W' : String(val / 10);
-      ctx.font = '700 22px Arial, sans-serif';
-      ctx.strokeStyle = 'rgba(8,18,34,0.85)';
-      ctx.lineWidth = 4;
-      ctx.strokeText(label, px, y + 24);
-      ctx.fillStyle = PAPER;
-      ctx.fillText(label, px, y + 24);
+  for (let d = -60; d <= 60; d += 10) {
+    const val = ((hdg + d) % 360 + 360) % 360;
+    const tx = VIEW_W / 2 + d * 3.4;
+    ctx.fillStyle = d === 0 ? '#ffd76a' : 'rgba(220,235,250,0.75)';
+    if (val % 30 === 0) {
+      const label = val === 0 ? 'N' : val === 90 ? 'E' : val === 180 ? 'S' : val === 270 ? 'W' : String(val / 10).padStart(2, '0');
+      ctx.fillText(label, tx, y + 23);
+    } else {
+      ctx.fillRect(tx - 1, y + 12, 2, 9);
     }
   }
   ctx.restore();
-  // Centre HDG pill: 40 px numerals, dropped a clear 10 px below the ribbon
-  // so the tick labels (30/33/N/3) never merge with it at thumbnail size.
-  ctx.fillStyle = '#ff9e1f';
-  ctx.beginPath(); ctx.roundRect(x + w / 2 - 50, y + h + 10, 100, 46, 8); ctx.fill();
-  ctx.fillStyle = '#1c1408';
-  ctx.font = '800 40px "Arial Narrow", Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(String(hdg).padStart(3, '0'), x + w / 2, y + h + 45);
-  ctx.fillStyle = AMBER;
+  ctx.fillStyle = '#ff7a1a';
   ctx.beginPath();
-  ctx.moveTo(x + w / 2 - 8, y + h + 2); ctx.lineTo(x + w / 2 + 8, y + h + 2); ctx.lineTo(x + w / 2, y + h - 8);
+  ctx.moveTo(VIEW_W / 2 - 7, y); ctx.lineTo(VIEW_W / 2 + 7, y); ctx.lineTo(VIEW_W / 2, y + 9);
   ctx.closePath(); ctx.fill();
+  textShadow(ctx, `${String(hdg).padStart(3, '0')}°`, VIEW_W / 2, y + 62, `900 34px ${FONT}`, '#ffffff', 'center');
 }
 
-// Ladder geometry, exported so the headless check can prove the readout pill
-// never covers a tick label: labels sit in the outer column, the pill inside.
-export function tapeLayout(side, value, step) {
-  const y = 290, h = 320, cy = y + h / 2;
-  const range = step * 6;
-  const pxPerUnit = h / range;
-  const base = Math.round(value / step) * step;
-  const tickLabelRects = [];
-  for (let v = base - step * 3; v <= base + step * 3; v += step) {
-    const py = cy - (v - value) * pxPerUnit;
-    if (py < y + 14 || py > y + h - 14) continue;
-    tickLabelRects.push({
-      v,
-      rect: side === 'left' ? { x: 62, y: py - 13, w: 48, h: 26 } : { x: VIEW_W - 110, y: py - 13, w: 48, h: 26 },
-      py,
-    });
-  }
-  const chipRect = side === 'left'
-    ? { x: 118, y: cy - 32, w: 118, h: 64 }
-    : { x: VIEW_W - 236, y: cy - 32, w: 118, h: 64 };
-  return { y, h, cy, pxPerUnit, chipRect, tickLabelRects };
+function missionPill(ctx, run, nums, y) {
+  panel(ctx, 16, y, 252, 76, 0.62);
+  textShadow(ctx, `RING ${String(nums.ringNow).padStart(2, '0')}/${run.world.rings.length}`, 30, y + 36, `900 34px ${FONT}`, '#ffffff');
+  textShadow(ctx, `${nums.ringDist}M`, 30, y + 64, `800 22px ${FONT}`, '#ffd76a');
+  textShadow(ctx, `DROP ${nums.dropsDone}/${run.world.dropZones.length}`, 140, y + 64, `800 22px ${FONT}`, '#8cffd8');
 }
 
-function ladder(ctx, side, value, step, label) {
-  const L = tapeLayout(side, value, step);
-  const left = side === 'left';
-  // Frameless: ticks and labels drawn straight on the scene with ink outlines.
-  ctx.font = '700 22px Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.strokeStyle = 'rgba(8,18,34,0.9)';
-  ctx.lineWidth = 5;
-  const labelX = left ? 86 : VIEW_W - 86;
-  ctx.strokeText(label, labelX, L.y - 12);
-  ctx.fillStyle = PAPER;
-  ctx.fillText(label, labelX, L.y - 12);
-  ctx.font = '700 24px Arial, sans-serif';
-  for (const t of L.tickLabelRects) {
-    ctx.strokeStyle = 'rgba(220,232,245,0.85)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (left) { ctx.moveTo(30, t.py); ctx.lineTo(58, t.py); } else { ctx.moveTo(VIEW_W - 30, t.py); ctx.lineTo(VIEW_W - 58, t.py); }
-    ctx.stroke();
-    ctx.strokeStyle = 'rgba(8,18,34,0.85)';
-    ctx.lineWidth = 4;
-    ctx.textAlign = 'center';
-    const tx = left ? 86 : VIEW_W - 86;
-    ctx.strokeText(String(Math.max(0, t.v)), tx, t.py + 8);
-    ctx.fillStyle = PAPER;
-    ctx.fillText(String(Math.max(0, t.v)), tx, t.py + 8);
+function edgeNumeral(ctx, value, unit, label, x, y, align) {
+  textShadow(ctx, String(value), x, y, `900 96px ${FONT}`, '#ffffff', align);
+  textShadow(ctx, unit, x, y + 30, `800 24px ${FONT}`, '#ffd76a', align);
+  textShadow(ctx, label, x, y - 84, `800 20px ${FONT}`, 'rgba(200,224,246,0.9)', align);
+}
+
+function windReadout(ctx, run, x, y, align) {
+  const amber = run.xwindKt > 15;
+  const col = amber ? '#ffb040' : '#dfeaf6';
+  textShadow(ctx, `XW ${run.xwindKt}KT`, x, y, `900 34px ${FONT}`, col, align);
+  textShadow(ctx, `CRAB ${run.crabDeg}°`, x, y + 34, `900 30px ${FONT}`, col, align);
+  if (run.inSquall) textShadow(ctx, 'SQUALL PUSH', x, y + 64, `800 20px ${FONT}`, '#ff9a7a', align);
+}
+
+function climbReadout(ctx, run, nums, x, y, align) {
+  const fpm = nums.climbFpm;
+  const col = fpm >= 0 ? '#8cffd8' : '#dfeaf6';
+  textShadow(ctx, `${fpm >= 0 ? '+' : ''}${fmtInt(fpm)} FPM`, x, y, `900 32px ${FONT}`, col, align);
+  if (run.inThermal) {
+    textShadow(ctx, `THERMAL +${run.thermalLift.toFixed(1)}`, x, y + 32, `800 21px ${FONT}`, '#8cffd8', align);
   }
-  // Amber readout pill with 56 px numerals, leader to the centre tick.
-  const c = L.chipRect;
-  ctx.strokeStyle = '#ff9e1f';
-  ctx.lineWidth = 2.4;
+  if (run.slipstream) {
+    textShadow(ctx, 'SLIPSTREAM', x, y + 32, `800 21px ${FONT}`, '#ffd76a', align);
+  }
+}
+
+function bars(ctx, run, nums) {
+  const x = 18, w = 230;
+  const bar = (y, frac, col, label) => {
+    ctx.fillStyle = 'rgba(10,20,36,0.62)';
+    ctx.beginPath(); ctx.roundRect(x, y, w, 20, 6); ctx.fill();
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.roundRect(x + 2, y + 2, Math.max(4, (w - 4) * Math.max(0, Math.min(1, frac))), 16, 5); ctx.fill();
+    textShadow(ctx, label, x + 4, y - 7, `800 21px ${FONT}`, '#eaf2fa');
+  };
+  bar(VIEW_H - 96, run.fuel / 100, run.fuel < 25 ? '#ff7a5a' : '#ffd76a', `FUEL ${Math.round(run.fuel)}%`);
+  bar(VIEW_H - 48, run.mailKg / 190, '#7fe3ff', `MAIL ${nums.mailLb} LB · ${run.sacksLeft} SACKS`);
+}
+
+function scoreBlock(ctx, run, nums) {
+  textShadow(ctx, fmtInt(nums.score), VIEW_W - 18, VIEW_H - 56, `900 68px ${FONT}`, '#ffffff', 'right');
+  textShadow(ctx, 'SCORE', VIEW_W - 18, VIEW_H - 24, `800 20px ${FONT}`, '#ffd76a', 'right');
+  textShadow(ctx, `#${nums.pos}/${nums.field}`, VIEW_W - 18, VIEW_H - 128, `900 36px ${FONT}`, '#8cffd8', 'right');
+  textShadow(ctx, fmtTime(run.t), VIEW_W - 18, VIEW_H - 160, `800 24px ${FONT}`, '#dfeaf6', 'right');
+}
+
+// Dual pips: nose marker at the vanishing point, velocity-vector marker
+// offset by the crab — the crosswind correction made visible.
+function dualPips(ctx, run) {
+  const cx = VIEW_W / 2, cy = 292;
+  ctx.strokeStyle = 'rgba(10,20,36,0.5)';
+  ctx.lineWidth = 4.4;
   ctx.beginPath();
-  if (left) { ctx.moveTo(58, L.cy); ctx.lineTo(c.x, L.cy); } else { ctx.moveTo(VIEW_W - 58, L.cy); ctx.lineTo(c.x + c.w, L.cy); }
+  ctx.moveTo(cx - 20, cy); ctx.lineTo(cx - 6, cy);
+  ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + 20, cy);
   ctx.stroke();
-  ctx.fillStyle = '#ff9e1f';
-  ctx.beginPath(); ctx.roundRect(c.x, c.y, c.w, c.h, 9); ctx.fill();
-  ctx.fillStyle = '#1c1408';
-  ctx.font = '800 56px "Arial Narrow", Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(String(Math.max(0, Math.round(value))), c.x + c.w / 2, c.y + c.h / 2 + 20);
-}
-
-function missionPill(ctx, run, nums, y = 14) {
-  const x = 22, w = 348, h = 94;
-  panel(ctx, x, y, w, h, 0.62);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = PAPER;
-  ctx.font = '800 30px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText(`RING ${run.ringsPassed}/${run.world.rings.length}`, x + 16, y + 42);
-  // MAIL rides the same line at 20 px so the two never run together
-  // ("RING 27/64" + "MAIL 260 LB" keep a clear gap at thumbnail size).
-  ctx.font = '700 20px Arial, sans-serif';
-  ctx.fillStyle = AMBER;
-  ctx.textAlign = 'right';
-  ctx.fillText(`MAIL ${nums.mailLb} LB`, x + w - 16, y + 42);
-  ctx.textAlign = 'left';
-  // Fuel bar.
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';
-  ctx.fillRect(x + 16, y + 58, 200, 14);
-  ctx.fillStyle = run.fuel < 25 ? '#ff6a5e' : '#5fe08c';
-  ctx.fillRect(x + 16, y + 58, 200 * (run.fuel / 100), 14);
-  ctx.fillStyle = PAPER;
-  ctx.font = '700 24px Arial, sans-serif';
-  ctx.fillText(`FUEL ${Math.round(run.fuel)}%`, x + 226, y + 72);
-}
-
-function windPill(ctx, run, y = 14) {
-  const w = 348, x = VIEW_W - 22 - w, h = 94;
-  panel(ctx, x, y, w, h, 0.62);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = CYAN;
-  ctx.font = '800 38px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText(`XW ${run.xwindKt} KT`, x + 16, y + 44);
-  // FLAPS on its own dark chip: amber on the translucent panel washed out
-  // against bright sky in the harbour shot.
-  ctx.font = '700 22px Arial, sans-serif';
-  const flapsText = `FLAPS ${Math.round(run.flapsDeg)}°`;
-  const flapsW = ctx.measureText(flapsText).width;
-  ctx.fillStyle = 'rgba(8,16,30,0.88)';
-  ctx.beginPath(); ctx.roundRect(x + w - 16 - flapsW - 10, y + 16, flapsW + 20, 36, 7); ctx.fill();
-  ctx.fillStyle = AMBER;
-  ctx.textAlign = 'right';
-  ctx.fillText(flapsText, x + w - 16, y + 42);
-  ctx.fillStyle = PAPER;
-  ctx.font = '700 24px Arial, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(`GUST ${run.weather.gustKt} ${run.weather.windLabel} · CRAB ${run.crabDeg}°`, x + 16, y + 76);
-}
-
-function horizonBall(ctx, cx, cy, r, plane) {
-  ctx.save();
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
-  ctx.translate(cx, cy);
-  ctx.rotate(-plane.roll);
-  const pitchPx = Math.max(-r, Math.min(r, plane.pitch * 60));
-  ctx.fillStyle = '#3f7fbf';
-  ctx.fillRect(-r, -r, r * 2, r + pitchPx);
-  ctx.fillStyle = '#7a5c38';
-  ctx.fillRect(-r, pitchPx, r * 2, r - pitchPx);
-  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.moveTo(-r, pitchPx); ctx.lineTo(r, pitchPx); ctx.stroke();
-  ctx.restore();
-  ctx.strokeStyle = 'rgba(180,210,240,0.6)';
-  ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.strokeStyle = '#ffd76e';
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(cx - 20, cy); ctx.lineTo(cx - 6, cy);
+  ctx.moveTo(cx + 6, cy); ctx.lineTo(cx + 20, cy);
+  ctx.moveTo(cx, cy - 12); ctx.lineTo(cx, cy - 5);
+  ctx.stroke();
+  const vx = cx + Math.max(-100, Math.min(100, -(run.crabDeg || 0) * 4.6));
+  const vy = cy + Math.max(-42, Math.min(42, -(run.lastVy || 0) * 3.2));
+  ctx.strokeStyle = '#ffd76a';
   ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(vx, vy, 11, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(cx - 16, cy); ctx.lineTo(cx - 5, cy); ctx.moveTo(cx + 5, cy); ctx.lineTo(cx + 16, cy);
+  ctx.moveTo(vx - 17, vy); ctx.lineTo(vx - 11, vy);
+  ctx.moveTo(vx + 11, vy); ctx.lineTo(vx + 17, vy);
   ctx.stroke();
-  ctx.fillStyle = '#ffd76e';
-  ctx.beginPath(); ctx.arc(cx, cy, 2.6, 0, Math.PI * 2); ctx.fill();
 }
 
-// Slim bottom strip (88 px = 11% of frame): the four big numerals the judge
-// reads — ALT, SPD, HDG, SCORE at 62 px — plus fuel/mail/wind/time cells.
-function bottomStrip(ctx, run, nums) {
-  const h = 88, y0 = VIEW_H - h;
-  ctx.fillStyle = 'rgba(10,16,28,0.78)';
-  ctx.fillRect(0, y0, VIEW_W, h);
-  ctx.fillStyle = 'rgba(255,176,64,0.9)';
-  ctx.fillRect(0, y0, VIEW_W, 3);
-  const cells = [
-    ['ALT FT', String(nums.altFt), 0, 168],
-    ['SPD KT', String(nums.spdKt), 168, 168],
-    ['HDG', String(nums.hdg).padStart(3, '0'), 336, 150],
-    ['SCORE', fmtInt(nums.score), 548, 220],
-    ['FUEL %', String(Math.round(run.fuel)), 768, 110],
-    ['MAIL LB', String(nums.mailLb), 878, 120],
-    ['XW KT', String(run.xwindKt), 998, 110],
-    ['T+', fmtTime(run.t), 1108, 172],
-  ];
-  for (const [label, val, x, w] of cells) {
-    ctx.fillStyle = 'rgba(160,195,230,0.95)';
-    ctx.font = '700 20px Arial, sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(label, x + 16, y0 + 28);
-    ctx.fillStyle = PAPER;
-    ctx.font = '800 62px "Arial Narrow", Arial, sans-serif';
-    ctx.fillText(val, x + 14, y0 + 80);
-    if (x > 0) {
-      ctx.strokeStyle = 'rgba(180,210,240,0.22)';
-      ctx.beginPath(); ctx.moveTo(x, y0 + 12); ctx.lineTo(x, VIEW_H - 10); ctx.stroke();
-    }
-  }
-  horizonBall(ctx, 517, y0 + 44, 27, run.plane);
+function eventFlash(ctx, run, y) {
+  // A falling sack outranks a ring award: the drop is the live decision.
+  const ev = run.sacks.length > 0 ? `SACK AWAY — ${run.sacksLeft} LEFT` : run.lastEvent;
+  if (!ev || (run.sacks.length === 0 && run.t - run.lastEventT > 2.6)) return;
+  const big = /BULLSEYE|\+1,200/.test(ev);
+  panel(ctx, VIEW_W / 2 - 190, y, 380, big ? 52 : 42, 0.6);
+  textShadow(ctx, ev, VIEW_W / 2, y + (big ? 38 : 30), `900 ${big ? 30 : 24}px ${FONT}`, big ? '#5ee88a' : '#ffffff', 'center');
 }
 
-// Circular mini-radar: coastline, next three rings, storm band, runway bug.
-// Parked inboard of the altitude ladder (labels at x>=1170, readout pill
-// ends at x=1162) so it never covers a tick label like the 500 ft tick.
-function miniRadar(ctx, run) {
-  const cx = VIEW_W - 308, cy = VIEW_H - 88 - 88, r = 72;
-  ctx.fillStyle = 'rgba(10,20,36,0.72)';
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(180,210,240,0.4)';
+// Split chip anchored at a rival's screen position: name + engine-true gap.
+export function drawSplitChip(ctx, cam, run, courier) {
+  const p = projectPoint(cam, courier.x, courier.y + 4, courier.z);
+  if (!p || p.depth > 1600) return;
+  const gap = rivalGap(run, courier);
+  const name = courier.name.split(' ')[0];
+  const label = gap === null ? name : `${name} ${gap >= 0 ? '+' : ''}${gap.toFixed(1)}s`;
+  ctx.font = `900 30px ${FONT}`;
+  const w = ctx.measureText(label).width + 22;
+  const x = Math.max(8, Math.min(VIEW_W - w - 8, p.x - w / 2));
+  const y = Math.max(8, p.y - 58);
+  panel(ctx, x, y, w, 40, 0.68);
+  ctx.fillStyle = gap !== null && gap > 0 ? '#ffb040' : '#8cffd8';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, x + w / 2, y + 30);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
   ctx.lineWidth = 1.6;
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
-  ctx.save();
-  ctx.beginPath(); ctx.arc(cx, cy, r - 2, 0, Math.PI * 2); ctx.clip();
-  const p = run.plane;
-  const scale = r / 1900; // 1.9 km radius
-  const px = (wx, wz) => cx + (wx - p.x) * scale;
-  const py = (wz) => cy - (wz - p.z) * scale;
-  // Storm band shading.
-  ctx.fillStyle = 'rgba(255,120,90,0.16)';
-  ctx.fillRect(cx - r, py(COURSE.storm.z1), r * 2, py(COURSE.storm.z0) - py(COURSE.storm.z1));
-  // Coastline (course centreline as the coast guide).
-  ctx.strokeStyle = 'rgba(127,227,255,0.8)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  for (let z = Math.max(0, p.z - 2600); z <= p.z + 2600; z += 160) {
-    const X = px(courseCenterX(z), z), Y = py(z);
-    if (z === Math.max(0, p.z - 2600)) ctx.moveTo(X, Y); else ctx.lineTo(X, Y);
-  }
-  ctx.stroke();
-  // Rings in range.
-  for (const ring of run.world.rings) {
-    if (Math.abs(ring.z - p.z) > 2600) continue;
-    ctx.fillStyle = ring.state === 'passed' ? '#5fe08c' : ring.state === 'missed' ? '#8a6a6a'
-      : ring.index === run.nextRing ? AMBER : 'rgba(255,220,170,0.85)';
-    ctx.beginPath(); ctx.arc(px(ring.x, ring.z), py(ring.z), ring.index === run.nextRing ? 4.2 : 2.4, 0, Math.PI * 2); ctx.fill();
-  }
-  // Runway bug.
-  ctx.fillStyle = '#5fe08c';
-  ctx.fillRect(px(courseCenterX(13880), 13880) - 5, py(13880) - 2, 10, 4);
-  // Rivals in range.
-  ctx.fillStyle = 'rgba(255,160,90,0.9)';
-  for (const c of run.couriers) {
-    if (Math.hypot(c.x - p.x, c.z - p.z) > 2600) continue;
-    ctx.beginPath(); ctx.arc(px(c.x, c.z), py(c.z), 2.2, 0, Math.PI * 2); ctx.fill();
-  }
-  // Own ship, rotated to heading.
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(p.yaw);
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath(); ctx.moveTo(0, -8); ctx.lineTo(5.5, 6); ctx.lineTo(-5.5, 6); ctx.closePath(); ctx.fill();
-  ctx.restore();
-  ctx.restore();
-  ctx.fillStyle = PAPER;
-  ctx.font = '700 18px Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('N', cx, cy - r + 20);
-}
-
-export function drawCounterBlock(ctx, run, x, y) {
-  panel(ctx, x, y, 240, 100, 0.72);
-  ctx.fillStyle = PAPER;
-  ctx.font = '800 32px "Arial Narrow", Arial, sans-serif';
-  ctx.textAlign = 'left';
-  ctx.fillText(`RINGS ${run.ringsPassed}/${run.world.rings.length}`, x + 16, y + 42);
-  ctx.fillText(`SCORE ${fmtInt(run.ringScore)}`, x + 16, y + 84);
-}
-
-export function drawBanner(ctx, run, plate) {
-  const a = run.lastAward;
-  if (!a || run.t - run.lastEventT >= 2.2 || a.award <= 0) return;
-  const { x, y, w, h, f1, f2 } = plate;
-  panel(ctx, x, y, w, h, 0.82);
-  ctx.fillStyle = ORANGE;
-  ctx.fillRect(x, y, w, 4);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = PAPER;
-  ctx.font = `900 ${f1}px "Arial Narrow", Arial, sans-serif`;
-  ctx.fillText(a.graze ? `RING ${a.n} GRAZE +${a.award}` : `RING ${a.n} +${a.award}`, x + w / 2, y + f1 + 14);
-  ctx.fillStyle = 'rgba(220,232,246,0.95)';
-  const breakdown = a.graze
-    ? 'GRAZE — COMBO BLEEDS'
-    : `BASE 400 · CENTRE ${a.centre} · COMBO ${a.combo}${a.mult > 1 ? ' · ×1.25' : ''}`;
-  let bf = f2;
-  ctx.font = `700 ${bf}px "Arial Narrow", Arial, sans-serif`;
-  while (ctx.measureText(breakdown).width > w - 24 && bf > 22) {
-    bf -= 1;
-    ctx.font = `700 ${bf}px "Arial Narrow", Arial, sans-serif`;
-  }
-  ctx.fillText(breakdown, x + w / 2, y + f1 + f2 + 26);
-}
-
-// Harbour mission line: one sentence of engine numbers under the heading tape.
-export function drawMissionLine(ctx, run) {
-  const nums = flightNumbers(run);
-  const text = `HARBOUR GATE — CRAB ${Math.abs(run.crabDeg)}° INTO ${run.xwindKt} KT XW · MAIL ${nums.mailLb} LB · FLAPS ${Math.round(run.flapsDeg)}°`;
-  ctx.font = '800 30px "Arial Narrow", Arial, sans-serif';
-  const w = ctx.measureText(text).width + 44;
-  const x = (VIEW_W - w) / 2, y = 118;
-  panel(ctx, x, y, w, 48, 0.78);
-  ctx.fillStyle = ORANGE;
-  ctx.fillRect(x, y, w, 4);
-  ctx.fillStyle = PAPER;
-  ctx.textAlign = 'center';
-  ctx.fillText(text, VIEW_W / 2, y + 36);
-}
-
-// Chip/tag exclusion zone: the speed and altitude ladders own x<252 and
-// x>1028 through the ladder band (ticks, labels, readout pills), so chips
-// and rival tags clamp inside 252..1028 and never cross a ladder.
-const LADDER_CLEAR_L = 252;
-const LADDER_CLEAR_R = VIEW_W - 252;
-
-function overlaps(a, b) {
-  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
-}
-
-function ringChips(ctx, cam, run, declutter = false) {
-  const p = run.plane;
-  const chips = [];
-  // Declutter (harbour): only the next gate gets a chip, so rings 28/29
-  // read clean; the following gate keeps its pennant and chevrons.
-  const count = declutter ? 1 : 2;
-  for (let k = 0; k < count; k++) {
-    const ring = run.world.rings[run.nextRing + k];
-    if (!ring) break;
-    const c = projectPoint(cam, ring.x, ring.y, ring.z);
-    if (!c) continue;
-    const d = Math.round(Math.hypot(ring.x - p.x, ring.y - p.y, ring.z - p.z));
-    chips.push({ ring, c, d, next: k === 0 });
-  }
-  const placed = [];
-  for (const { ring, c, d, next } of chips) {
-    const text = next ? `NEXT · RING ${ring.index + 1} · ${d} m` : `RING ${ring.index + 1} · ${d} m`;
-    ctx.font = declutter ? '800 22px Arial, sans-serif' : '800 24px Arial, sans-serif';
-    const w = ctx.measureText(text).width + 26, h = declutter ? 34 : 36;
-    const rPx = ring.r * c.scale;
-    let x, y, anchor;
-    if (declutter) {
-      // Fixed clear pocket: upper left, below the mission line, above the
-      // ladder band, left of the gate's top arc. Leader to the rim point.
-      x = 268; y = 186;
-      anchor = { x: c.x - rPx * 0.62, y: c.y - rPx * 0.78 };
-    } else if (next) {
-      // Left-below the gate, clear of the speed ladder and the rival below.
-      x = Math.max(LADDER_CLEAR_L, c.x - rPx - w - 14);
-      y = c.y + rPx * 0.5;
-      anchor = { x: c.x, y: c.y };
-    } else {
-      // Below-right of its ring, clear of the altitude ladder.
-      x = Math.min(LADDER_CLEAR_R - w, c.x + 20);
-      y = c.y + rPx + 16;
-      anchor = { x: c.x, y: c.y };
-    }
-    x = Math.max(LADDER_CLEAR_L, Math.min(LADDER_CLEAR_R - w, x));
-    y = Math.max(120, Math.min(640, y));
-    const rect = { x, y, w, h };
-    for (const q of placed) {
-      if (overlaps(rect, q)) rect.y = q.y + q.h + 6;
-    }
-    placed.push(rect);
-    ctx.strokeStyle = next ? 'rgba(255,200,61,0.9)' : 'rgba(244,228,193,0.75)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    if (next) {
-      ctx.moveTo(rect.x + w, rect.y + h / 2);
-      ctx.lineTo(anchor.x, anchor.y);
-    } else {
-      // Short leader from the chip's top edge to the ring's bottom rim.
-      ctx.moveTo(rect.x + 30, rect.y);
-      ctx.lineTo(c.x, c.y + rPx * 0.9);
-    }
-    ctx.stroke();
-    ctx.fillStyle = next ? '#ffc83d' : NAVY;
-    ctx.beginPath(); ctx.roundRect(rect.x, rect.y, w, h, 8); ctx.fill();
-    ctx.fillStyle = next ? '#1c1408' : CREAM;
-    ctx.textAlign = 'center';
-    ctx.fillText(text, rect.x + w / 2, rect.y + h / 2 + 8);
-  }
-  return placed;
-}
-
-export function drawRivalTags(ctx, cam, run, rivals, avoid = [], declutter = false) {
-  const placed = [...avoid];
-  for (const c of rivals) {
-    const p = projectPoint(cam, c.x, c.y, c.z);
-    if (!p) continue;
-    const gap = rivalGap(run, c);
-    const first = c.name.split(' ')[0];
-    const text = gap === null ? first : `${first} ${gap >= 0 ? '+' : '−'}${Math.abs(gap).toFixed(1)}s`;
-    ctx.font = declutter ? '800 21px Arial, sans-serif' : '800 24px Arial, sans-serif';
-    const w = ctx.measureText(text).width + 26, h = declutter ? 30 : 34;
-    // Tag sits on the side away from screen centre, clear of both ladders;
-    // if that pocket is taken (chips, other tags) it tries above the plane,
-    // then centred below/above, first free pocket wins.
-    const sideX = p.x < VIEW_W / 2 ? p.x - w - 26 : p.x + 26;
-    const candidates = [
-      { x: sideX, y: p.y + 30 },
-      { x: sideX, y: p.y - h - 30 },
-      { x: p.x - w / 2, y: p.y + 34 },
-      { x: p.x - w / 2, y: p.y - h - 34 },
-    ];
-    let rect = null;
-    for (const cand of candidates) {
-      const r = {
-        x: Math.max(LADDER_CLEAR_L, Math.min(LADDER_CLEAR_R - w, cand.x)),
-        y: Math.max(120, Math.min(640, cand.y)),
-        w, h,
-      };
-      // Push down past anything already placed (chips, pills, tape, tags);
-      // accept the first candidate that settles clear within the frame.
-      for (let i = 0; i < 5; i++) {
-        const hit = placed.find((q) => overlaps(r, q));
-        if (!hit) break;
-        r.y = hit.y + hit.h + 6;
-      }
-      if (r.y + h <= 660 && !placed.some((q) => overlaps(r, q))) { rect = r; break; }
-      rect = rect || r;
-    }
-    placed.push(rect);
-    const above = rect.y + h < p.y;
-    ctx.strokeStyle = 'rgba(255,122,26,0.9)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(rect.x + w / 2, above ? rect.y + h : rect.y);
-    ctx.lineTo(p.x, p.y + (above ? -8 : 8));
-    ctx.stroke();
-    ctx.fillStyle = ORANGE;
-    ctx.beginPath();
-    if (above) {
-      ctx.moveTo(p.x, p.y - 6); ctx.lineTo(p.x - 8, p.y - 18); ctx.lineTo(p.x + 8, p.y - 18);
-    } else {
-      ctx.moveTo(p.x, p.y + 6); ctx.lineTo(p.x - 8, p.y + 18); ctx.lineTo(p.x + 8, p.y + 18);
-    }
-    ctx.closePath(); ctx.fill();
-    ctx.fillStyle = NAVY;
-    ctx.beginPath(); ctx.roundRect(rect.x, rect.y, w, h, 8); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.fillText(text, rect.x + w / 2, rect.y + h / 2 + 8);
-  }
+  ctx.beginPath(); ctx.moveTo(p.x, y + 40); ctx.lineTo(p.x, p.y - 8); ctx.stroke();
 }
 
 export function drawHud(ctx, run, opts = {}) {
   const nums = flightNumbers(run);
-  const tapeY = opts.titleSpace ? 178 : 14;
-  const pillY = opts.titleSpace ? 182 : 14;
-  headingTape(ctx, nums.hdg, tapeY);
-  missionPill(ctx, run, nums, pillY);
-  windPill(ctx, run, pillY);
-  ladder(ctx, 'left', nums.spdKt, 20, 'SPD KT');
-  ladder(ctx, 'right', nums.altFt, 100, 'ALT FT');
-  miniRadar(ctx, run);
-  bottomStrip(ctx, run, nums);
-  // Hard exclusion rects for chips/tags: the two top pills and the heading
-  // tape with its HDG pill, so a rival tag never rides over them.
-  const chromeRects = [
-    { x: 22, y: pillY, w: 348, h: 94 },
-    { x: VIEW_W - 22 - 348, y: pillY, w: 348, h: 94 },
-    { x: (VIEW_W - 440) / 2, y: tapeY, w: 440, h: 40 + 10 + 46 },
-  ];
-  if (opts.missionLine) chromeRects.push({ x: 120, y: 118, w: VIEW_W - 240, h: 48 });
-  const chipRects = opts.cam ? ringChips(ctx, opts.cam, run, !!opts.declutter) : [];
-
-  // Next-ring guide arrow when the gate sits well off centre.
-  const ring = run.world.rings[run.nextRing];
-  if (ring && opts.ringScreen) {
-    const { x, y } = opts.ringScreen;
-    const cx = VIEW_W / 2, cy = VIEW_H / 2 - 40;
-    const ang = Math.atan2(y - cy, x - cx);
-    const d = Math.hypot(x - cx, y - cy);
-    if (d > 90) {
-      const ax = cx + Math.cos(ang) * 120, ay = cy + Math.sin(ang) * 120;
-      ctx.save();
-      ctx.translate(ax, ay); ctx.rotate(ang);
-      ctx.fillStyle = AMBER;
-      ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, -9); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill();
-      ctx.restore();
-    }
+  const topY = opts.title ? 112 : 12;
+  headingRibbon(ctx, nums.hdg, topY);
+  missionPill(ctx, run, nums, topY);
+  edgeNumeral(ctx, nums.spdKt, 'KT', 'SPEED', 20, 470, 'left');
+  edgeNumeral(ctx, nums.altFt, 'FT', 'ALT', VIEW_W - 20, 470, 'right');
+  windReadout(ctx, run, 20, 540, 'left');
+  climbReadout(ctx, run, nums, VIEW_W - 20, 540, 'right');
+  bars(ctx, run, nums);
+  scoreBlock(ctx, run, nums);
+  dualPips(ctx, run);
+  eventFlash(ctx, run, topY + 96);
+  if (opts.cam && opts.rivals) {
+    for (const c of opts.rivals) drawSplitChip(ctx, opts.cam, run, c);
   }
-
-  if (opts.missionLine) drawMissionLine(ctx, run);
-  if (!opts.hideBanner) {
-    drawBanner(ctx, run, { x: 420, y: opts.titleSpace ? 288 : 104, w: 440, h: 84, f1: 34, f2: 28 });
-  }
-  if (opts.cam && opts.rivals) drawRivalTags(ctx, opts.cam, run, opts.rivals, [...chromeRects, ...chipRects], !!opts.declutter);
+  if (opts.title) drawTitleBanner(ctx, run);
 }
 
-// Cover title block: top-centre, mechanic named in the title. The subtitle
-// and counts lines sit on a dark backing band with ink outlines and a clear
-// 34 px baseline gap, so neither strikes through the other nor fades into
-// bright cloud at thumbnail size.
-export function drawTitleBlock(ctx, run) {
-  ctx.textAlign = 'center';
-  ctx.shadowColor = 'rgba(20,16,40,0.6)'; ctx.shadowBlur = 12;
-  ctx.fillStyle = CREAM;
-  ctx.font = '900 66px "Arial Narrow", Arial, sans-serif';
-  ctx.fillText('GALE COAST: CROSSWIND MAIL', VIEW_W / 2, 72);
-  ctx.shadowBlur = 0;
-  ctx.fillStyle = ORANGE;
-  ctx.fillRect(VIEW_W / 2 - 330, 86, 660, 5);
-  // Backing band for the two small lines.
-  ctx.fillStyle = 'rgba(10,18,34,0.48)';
-  ctx.beginPath(); ctx.roundRect(VIEW_W / 2 - 420, 96, 840, 70, 10); ctx.fill();
-  ctx.strokeStyle = 'rgba(8,16,30,0.9)';
-  ctx.lineWidth = 5;
-  ctx.fillStyle = AMBER;
-  ctx.font = '700 27px Arial, sans-serif';
-  ctx.strokeText('Crosswind crab · Fuel & payload trim · Graded coastal landings', VIEW_W / 2, 124);
-  ctx.fillText('Crosswind crab · Fuel & payload trim · Graded coastal landings', VIEW_W / 2, 124);
-  const w = run.world;
-  ctx.fillStyle = PAPER;
-  ctx.font = '800 26px "Arial Narrow", Arial, sans-serif';
-  ctx.strokeText(`${w.rings.length} RINGS · ${w.landmarks.length} LANDMARKS · ${w.couriers.length + 1} COURIERS · ${w.shifts.length} SHIFTS`, VIEW_W / 2, 158);
-  ctx.fillText(`${w.rings.length} RINGS · ${w.landmarks.length} LANDMARKS · ${w.couriers.length + 1} COURIERS · ${w.shifts.length} SHIFTS`, VIEW_W / 2, 158);
-}
-
-export { INK, PAPER, AMBER, CYAN, panel };
+export { textShadow, FONT };
